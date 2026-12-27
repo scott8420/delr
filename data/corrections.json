@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "_note": [
+    "Where the registry's contact address is not the way to ask for a removal.",
+    "Laid over brokers.json in memory after every load, and never written into it:",
+    "an import takes these fields from the registry and would undo the fix.",
+    "",
+    "replaces_email is the address as filed. When an import brings a different one,",
+    "the company has refiled and the entry stops applying until somebody re-reads it.",
+    "",
+    "basis 'company' means the company's own page was read on the reviewed date.",
+    "'reported' means it was not, and source says who was believed instead.",
+    "",
+    "These six were first flagged by github.com/gary23w/f-ck_data_brokers (MIT).",
+    "The entries here were checked and written separately."
+  ],
+  "corrections": [
+    {
+      "broker_id": "whitepages",
+      "replaces_email": "legal@whitepages.com",
+      "method": "email",
+      "opt_out_email": "privacyrequest@whitepages.com",
+      "opt_out_url": "https://www.whitepages.com/privacy/consumer-rights",
+      "basis": "reported",
+      "source": "https://www.recordinglaw.com/us-laws/data-privacy-laws/data-broker-opt-out/whitepages-opt-out/",
+      "reviewed": "2026-12-27",
+      "why": "The filed address is the legal department's and is reported to turn removal requests away. Whitepages' own page could not be opened from here to confirm the replacement."
+    },
+    {
+      "broker_id": "risk-lexisnexis",
+      "replaces_email": "consumer.documents@lexisnexisrisk.com",
+      "method": "web",
+      "opt_out_email": "",
+      "opt_out_url": "https://consumer.risk.lexisnexis.com/request#privacy",
+      "basis": "company",
+      "source": "https://consumer.risk.lexisnexis.com/privacy",
+      "reviewed": "2026-12-27",
+      "why": "Its privacy page takes requests by form, by post or on 1-888-217-1591, and offers no email."
+    },
+    {
+      "broker_id": "epsilon",
+      "replaces_email": "privacy@epsilon.com",
+      "method": "web",
+      "opt_out_email": "",
+      "opt_out_url": "https://legal.epsilon.com/dsr/",
+      "basis": "company",
+      "source": "https://legal.epsilon.com/us/NA-products-privacy-policy",
+      "reviewed": "2026-12-27",
+      "why": "Its policy sends deletion requests to this form or to (866) 267-3861. The filed address is for questions and Nevada opt-outs."
+    },
+    {
+      "broker_id": "6sense",
+      "replaces_email": "privacy@6sense.com",
+      "method": "web",
+      "opt_out_email": "",
+      "opt_out_url": "https://privacy.6sense.com/",
+      "basis": "company",
+      "source": "https://6sense.com/privacy-policy",
+      "reviewed": "2026-12-27",
+      "why": "Its policy sends requests to this privacy center, under Your Rights. The filed address is reported to be unmonitored for them."
+    },
+    {
+      "broker_id": "5x5coop",
+      "replaces_email": "contact@join5x5.com",
+      "method": "web",
+      "opt_out_email": "",
+      "opt_out_url": "https://privacy.5x5data.com/5x5/opt-out",
+      "basis": "company",
+      "source": "https://5x5data.com/privacy-policy/",
+      "reviewed": "2026-12-27",
+      "why": "Its policy links this opt-out form and gives a different address, for questions only. The filed address is reported to bounce."
+    },
+    {
+      "broker_id": "qualfon",
+      "replaces_email": "consumerprivacy@qualfon.com",
+      "method": "web",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.qualfon.com/privacy-policy/consumer-privacy-choices/",
+      "basis": "company",
+      "source": "https://qualfon.com/privacy-policy/",
+      "reviewed": "2026-12-27",
+      "why": "Its policy takes requests by this form or on (888) 380-2190. The filed address is for questions, agents' paperwork and Nevada opt-outs."
+    }
+  ]
+}

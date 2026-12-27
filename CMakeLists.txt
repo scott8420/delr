@@ -24,6 +24,9 @@ add_library(delr_core STATIC
     # user can rebuild the roster from the state's own CSV rather than trusting
     # ours.
     src/core/RosterImport.cpp
+    # Where a filed address is the wrong one. An overlay and not an edit,
+    # because the importer above takes those fields from the registry each time.
+    src/core/Corrections.cpp
     # Table two: the caseload. PII, unlike the roster -- see the header.
     src/core/Case.cpp
     # Table four: the user. The first of the six things Scott said the app

@@ -95,6 +95,12 @@ the state's CSV yourself and run the command; the transformation is in the tree,
 it is checked, and it merges rather than overwrites, so anything you have added
 or annotated survives.
 
+Some filed addresses are the wrong place to ask. `data/corrections.json` holds
+the right ones, each with the page it was read on, and is laid over the roster
+when it loads. It is a separate file because an import takes contact details
+from the registry and would undo a fix made in `brokers.json`. The import
+reports any correction whose filed address has since changed.
+
 One binary. The core's checks ride in it behind `--selftest` rather than a
 second executable; they run when you ask for them, not as part of the build.
 

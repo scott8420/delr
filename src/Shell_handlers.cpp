@@ -133,6 +133,9 @@ void Shell::on_reload_roster() {
             b.name + "   [" + core::method_name(b.method) + "]" +
             (b.requires_id ? "  (photo ID)" : "") +
             (b.ca_registered ? "  (CA registered)" : ""));
+        // What a person needs to know before they start: that a site wants a
+        // birth date, or removes only sealed records.
+        if (!b.notes.empty()) row->set_tooltip_text(b.notes);
         m_roster_list.append(*row);
     }
 

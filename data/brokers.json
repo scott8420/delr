@@ -11750,6 +11750,720 @@
       "recheck_days": 45,
       "requires_id": false,
       "site": "https://www.tracerfy.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "addressscoop.com"
+      ],
+      "id": "addressscoop",
+      "method": "web",
+      "name": "Address Scoop",
+      "notes": "Takes 7 to 14 days. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "support@addressscoop.com",
+      "opt_out_url": "https://www.addressscoop.com/opt-out/",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.addressscoop.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "alumnius.net"
+      ],
+      "id": "alumnius",
+      "method": "web",
+      "name": "Alumni US",
+      "notes": "The form asks for the address of your listing. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://alumnius.net/opt-out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://alumnius.net"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "attomdata.com"
+      ],
+      "id": "attomdata",
+      "method": "email",
+      "name": "ATTOM Data Solutions LLC",
+      "notes": "Property records. Its form covers opt-out of sale; its policy takes deletion requests by email. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "privacy@attomdata.com",
+      "opt_out_url": "https://ccpa.attomdata.com/",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.attomdata.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "batchdata.io"
+      ],
+      "id": "batchdata",
+      "method": "web",
+      "name": "BatchData (Entree, LLC)",
+      "notes": "Property records. The form asks for a street address to find you, and says no ID is needed. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://batchdata.io/your-privacy-choices",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://batchdata.io"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "bayparcels.com"
+      ],
+      "id": "bayparcels",
+      "method": "web",
+      "name": "BayParcels.com",
+      "notes": "Property records. One request per page, takes no email, and an approved one lasts about a year. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://bayparcels.com/redact",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://bayparcels.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "businessregistry.com"
+      ],
+      "id": "businessregistry",
+      "method": "web",
+      "name": "Business Registry (BusinessEntitySearch.com LLC)",
+      "notes": "Business filings. The form needs only a name and an email. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://businessregistry.com/opt-out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://businessregistry.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "callapp.com"
+      ],
+      "id": "callapp",
+      "method": "web",
+      "name": "CallApp Software Ltd.",
+      "notes": "Phone lookup. The form asks for the number to unlist. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://callapp.com/how-to/unlist-phone-number",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://callapp.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "callersmart.com"
+      ],
+      "id": "callersmart",
+      "method": "web",
+      "name": "CallerSmart",
+      "notes": "Phone lookup. Needs the number and an email, and sends a link to confirm. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.callersmart.com/data",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.callersmart.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "classmates.com"
+      ],
+      "id": "classmates",
+      "method": "web",
+      "name": "Classmates.com",
+      "notes": "On the form, choose State Law Data Privacy Request. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://help.classmates.com/hc/en-us/requests/new",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.classmates.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "coloradoresidentdirectory.com"
+      ],
+      "id": "coloradoresidentdirectory",
+      "method": "web",
+      "name": "Colorado Resident Directory",
+      "notes": "Colorado residents. Not on California's registry. Removal route reported by f-ck_data_brokers 2026-12-05; its removal page could not be opened to confirm.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.coloradoresidentdirectory.com/opt-out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.coloradoresidentdirectory.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "courtrec.com"
+      ],
+      "id": "courtrec",
+      "method": "web",
+      "name": "CourtRec.com",
+      "notes": "Court records. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "support@courtrec.com",
+      "opt_out_url": "https://dashboard.courtrec.com/opt-out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.courtrec.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "criminalregistry.org"
+      ],
+      "id": "criminalregistry",
+      "method": "web",
+      "name": "CriminalRegistry.org",
+      "notes": "Criminal records. The form searches by name for the record to remove. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://criminalregistry.org/remove.php",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://criminalregistry.org"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "drunkdrivers.org"
+      ],
+      "id": "drunkdrivers",
+      "method": "web",
+      "name": "Drunk Drivers",
+      "notes": "Arrest records. The page gives an email address; send your full name and the listing's address. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://drunkdrivers.org/remove-my-info/",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://drunkdrivers.org"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "findmugshots.com"
+      ],
+      "id": "findmugshots",
+      "method": "web",
+      "name": "FindMugshots",
+      "notes": "Arrest records. Wants a printed form, proof of ID and one of four stated reasons. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.findmugshots.com/optout",
+      "recheck_days": 45,
+      "requires_id": true,
+      "site": "https://www.findmugshots.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "floridaparcels.com"
+      ],
+      "id": "floridaparcels",
+      "method": "web",
+      "name": "FloridaParcels.com",
+      "notes": "Florida property and voter records. One request per page, and an approved one lasts about a year. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://floridaparcels.com/redaction",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://floridaparcels.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "gladiknow.com"
+      ],
+      "id": "gladiknow",
+      "method": "web",
+      "name": "GladIKnow",
+      "notes": "The removal link is at the bottom of the page showing your record. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "support@gladiknow.com",
+      "opt_out_url": "https://gladiknow.com/opt-out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://gladiknow.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "judyrecords.com"
+      ],
+      "id": "judyrecords",
+      "method": "email",
+      "name": "judyrecords",
+      "notes": "Court records. Removes only records sealed or expunged by a court, with the order attached. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "removal@judyrecords.com",
+      "opt_out_url": "https://www.judyrecords.com/info",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.judyrecords.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "mugshots.org"
+      ],
+      "id": "mugshots",
+      "method": "web",
+      "name": "Mugshots.org",
+      "notes": "Arrest records. Free; the form asks for the address of the page. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.mugshots.org/remove",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.mugshots.org"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "me.app"
+      ],
+      "id": "me-app",
+      "method": "web",
+      "name": "N.F.O Software Development Ltd. (me.app)",
+      "notes": "Caller ID. The page describes an opt-out, but its form did not load when read. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://me.app/opt-out/",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://me.app"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "nationalcellulardirectory.com"
+      ],
+      "id": "nationalcellulardirectory",
+      "method": "web",
+      "name": "National Cellular Directory",
+      "notes": "Takes 7 to 14 days. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "privacy@nationalcellulardirectory.com",
+      "opt_out_url": "https://www.nationalcellulardirectory.com/optout/",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.nationalcellulardirectory.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "nkreeger.com"
+      ],
+      "id": "nkreeger",
+      "method": "web",
+      "name": "NKReeGer.com",
+      "notes": "Removal is by the Information Control link on the record's own page. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://nkreeger.com/page/privacy",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://nkreeger.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "ohioresidentdatabase.com"
+      ],
+      "id": "ohioresidentdatabase",
+      "method": "web",
+      "name": "Ohio Resident Database",
+      "notes": "Ohio residents. Not on California's registry. Removal route reported by f-ck_data_brokers 2026-12-05; its removal page could not be opened to confirm.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.ohioresidentdatabase.com/opt-out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.ohioresidentdatabase.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "openpeoplesearch.com"
+      ],
+      "id": "openpeoplesearch",
+      "method": "web",
+      "name": "OpenPeopleSearch",
+      "notes": "Takes requests from every state. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://openpeoplesearch.com/Consumer",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://openpeoplesearch.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "phonelookup.com"
+      ],
+      "id": "phonelookup",
+      "method": "web",
+      "name": "PhoneLookup",
+      "notes": "Phone lookup. Needs an account and a code sent to the number, or a message to support. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.phonelookup.com/opt",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.phonelookup.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "policeconduct.org"
+      ],
+      "id": "policeconduct",
+      "method": "web",
+      "name": "Institute for Police Conduct",
+      "notes": "Police officers' records. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "privacy@policeconduct.org",
+      "opt_out_url": "https://www.policeconduct.org/legal-notice/data-subject-access-request/",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.policeconduct.org"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "propbotusa.com"
+      ],
+      "id": "propbotusa",
+      "method": "email",
+      "name": "Propbot LLC",
+      "notes": "Registered as a data broker in Texas. Asks for your state and enough detail to find you. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "support@propbotusa.com",
+      "opt_out_url": "https://propbotusa.com/consumer-rights",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://propbotusa.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "propertyiq.com"
+      ],
+      "id": "propertyiq",
+      "method": "web",
+      "name": "PropertyIQ",
+      "notes": "Property owners and past residents. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.propertyiq.com/opt-out/address-search",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.propertyiq.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "propertyrec.com"
+      ],
+      "id": "propertyrec",
+      "method": "web",
+      "name": "PropertyRec",
+      "notes": "Property records. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "support@propertyrec.com",
+      "opt_out_url": "https://dashboard.propertyrec.com/opt-out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.propertyrec.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "propertyrecord.com"
+      ],
+      "id": "propertyrecord",
+      "method": "web",
+      "name": "PropertyRecord",
+      "notes": "Property records. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "support@propertyrecord.com",
+      "opt_out_url": "https://dashboard.propertyrecord.com/opt-out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.propertyrecord.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "propertyrecs.com"
+      ],
+      "id": "propertyrecs",
+      "method": "web",
+      "name": "PropertyRecs",
+      "notes": "Property records. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "support@propertyrecs.com",
+      "opt_out_url": "https://dashboard.mypropertyrecs.com/opt-out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.propertyrecs.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "publicrecords.info"
+      ],
+      "id": "publicrecords",
+      "method": "web",
+      "name": "PublicRecords.info",
+      "notes": "Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "support@publicrecords.info",
+      "opt_out_url": "https://dashboard.publicrecords.info/opt-out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.publicrecords.info"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "publicrecords.us"
+      ],
+      "id": "publicrecords-us",
+      "method": "web",
+      "name": "PublicRecords.us",
+      "notes": "Takes up to 48 hours. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "support@publicrecords.us",
+      "opt_out_url": "https://dashboard.mypublicrecords.us/opt-out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.publicrecords.us"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "recentlybooked.com"
+      ],
+      "id": "recentlybooked",
+      "method": "email",
+      "name": "RecentlyBooked.com",
+      "notes": "Arrest records. Free, but only for dismissed, sealed, wrong or outdated records. Send the page's address, arrest date and county. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "info@recentlybooked.com",
+      "opt_out_url": "https://recentlybooked.com/mugshot-removal-policy",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://recentlybooked.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "revealphoneowner.com"
+      ],
+      "id": "revealphoneowner",
+      "method": "web",
+      "name": "Reveal Phone Owner",
+      "notes": "Phone lookup. Its home page links this removal page, which did not open when read. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.revealphoneowner.com/data-removal/",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.revealphoneowner.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "sync.me"
+      ],
+      "id": "sync-me",
+      "method": "web",
+      "name": "SYNC.ME LTD.",
+      "notes": "Phone lookup. The form asks for name, email and number. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://sync.me/unsubscribe/",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://sync.me"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "acres.com"
+      ],
+      "id": "acres",
+      "method": "web",
+      "name": "AcreMaps LLC (Acres)",
+      "notes": "Land ownership. Removes owner records only for residents of Connecticut, Oregon, Vermont and wherever else the law requires it. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.acres.com/contact-us",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.acres.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "trelize.com"
+      ],
+      "id": "trelize",
+      "method": "email",
+      "name": "Trelize, LLC",
+      "notes": "Harris County, Texas property filings. Decides case by case. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "privacy@trelize.com",
+      "opt_out_url": "https://trelize.com/data-rights",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://trelize.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "truthviewer.com"
+      ],
+      "id": "truthviewer",
+      "method": "web",
+      "name": "TruthViewer",
+      "notes": "Choose Remove My Information. It asks for a birth date, and nothing is removed until you click the emailed link. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.truthviewer.com/api/helper/optOutLight/search",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.truthviewer.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "vistaview.ai"
+      ],
+      "id": "vistaview",
+      "method": "email",
+      "name": "Vistaview Realty Services LLC",
+      "notes": "Property owners. Send the property address and your name as recorded. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "privacy@vistaview.ai",
+      "opt_out_url": "https://vistaview.ai/privacy",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.vistaview.ai"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "wyty.com"
+      ],
+      "id": "wyty",
+      "method": "web",
+      "name": "Wyty",
+      "notes": "Takes 7 to 14 days. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.wyty.com/remove/",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.wyty.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "zlookup.com"
+      ],
+      "id": "zlookup",
+      "method": "web",
+      "name": "ZLOOKUP",
+      "notes": "Phone lookup. The form asks for the full number. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.zlookup.com/opt_out",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.zlookup.com"
+    },
+    {
+      "ca_registered": false,
+      "collects_geo": false,
+      "fcra_regulated": false,
+      "hosts": [
+        "cotality.com"
+      ],
+      "id": "cotality",
+      "method": "web",
+      "name": "CoreLogic Solutions, LLC (Cotality)",
+      "notes": "Property records. The policy leads to its Online Privacy Portal. Not on California's registry. Removal route read on its own site 2026-12-27.",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.cotality.com/legal/product-privacy-policy",
+      "recheck_days": 45,
+      "requires_id": false,
+      "site": "https://www.cotality.com"
     }
   ],
   "version": 1

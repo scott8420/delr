@@ -24,6 +24,17 @@ stay there. Kept `PRIVATE` on `delr_core` so no consumer inherits the include.
 
 ---
 
+### Broker data — where it came from
+
+`data/registry/` is California's public registry. The 42 people-search and
+public-records sites that are not on it, and the first six address corrections,
+were found through [f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers)
+(MIT, Copyright (c) 2026 The fuck_data_brokers contributors). No code or text is
+taken from it. Each entry was written here, and all but the few that say
+otherwise were read again on the company's own site.
+
+---
+
 ## Linked — system libraries
 
 ### libcurl — the curl licence (MIT/X11 derivative)

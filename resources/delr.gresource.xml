@@ -1,13 +1,36 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- What ships inside the binary. The prefix mirrors the app-id (org.delr.App),
-     and App.cpp hands GTK prefix + "/icons"; GTK appends scalable/apps/ itself.
-     A mismatch renders blank with NO error, so verify the join with
-     `gresource list build/delr`, not by trusting the build.
+<!-- delr resource bundle. The resource-pipeline paradigm, carried over from
+     Cairn: an app asset shipped the symbolic way (a currentColor SVG under the
+     freedesktop icon-theme shape) so set_icon_name("delr-logo-symbolic")
+     resolves it out of the compiled-in binary and GTK recolours it to the theme
+     foreground. Nothing is written to the user's disk.
 
-     One drawing only. A 16px symbolic is a separate hand-hinted drawing, not
-     this one scaled down: at that size the ring closes up into a smudge. -->
+     That last part is not incidental for THIS program. delr's whole promise is
+     that it is local-first and leaves as little trace as it can; an icon
+     installed into the user's home directory would be a small contradiction of
+     it, and one more file to remove when they remove delr.
+
+     THE GOTCHA THE SHAPE ENCODES: GTK's icon lookup is rigid about the trailing
+     .../scalable/apps/ path, so the prefix ends there while App::on_activate
+     passes only /org/delr/App/icons to add_resource_path -- GTK appends
+     scalable/apps/ itself. Get the join wrong and set_icon_name returns a blank
+     image with NO error: a concatenated path is a silent-failure surface.
+     Verify with the tool rather than by trusting the build:
+
+         gresource list build/delr
+
+     must show the full /org/delr/App/icons/scalable/apps/... path.
+
+     The prefix mirrors the app-id (org.delr.App). Both move together in a
+     one-pass rename; splitting that rename is how the silent failure gets in.
+
+     ONE FILE, DELIBERATELY. This artwork is drawn at 1000x1000 and is right
+     from about 48px up -- it is the app mark. A true 16px symbolic wants its
+     own hand-hinted drawing (the single struck figure, on-pixel), and faking it
+     by scaling this one produces a smudge. When that drawing exists it lands
+     here beside this one; until then delr does not claim to have it. -->
 <gresources>
-  <gresource prefix="/org/delr/App">
-    <file>icons/scalable/apps/delr-logo-symbolic.svg</file>
+  <gresource prefix="/org/delr/App/icons/scalable/apps">
+    <file preprocess="xml-stripblanks" alias="delr-logo-symbolic.svg">icons/scalable/apps/delr-logo-symbolic.svg</file>
   </gresource>
 </gresources>

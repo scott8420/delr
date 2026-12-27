@@ -10,6 +10,7 @@
 #include <gtkmm/label.h>
 #include <pangomm/layout.h>
 #include "Paths.hpp"
+#include "core/Corrections.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -99,6 +100,25 @@ void Shell::on_reload_roster() {
     if (lg) {
         if (!err.empty()) lg->error("roster parse failed: {}", err);
         else              lg->info("roster loaded: {} broker(s)", m_roster.size());
+    }
+
+    // Laid over the roster every time it loads, and never saved back into it --
+    // an import would undo the fix. See core/Corrections.
+    std::string fix_err;
+    const core::Corrections fixes =
+        core::corrections_load(paths::corrections_file(), &fix_err);
+    core::CorrectionReport crep;
+    m_roster = core::corrections_apply(m_roster, fixes, &crep);
+    if (lg) {
+        if (!fix_err.empty()) lg->error("corrections parse failed: {}", fix_err);
+        else               lg->info("corrections: {} of {} applied",
+                                    crep.applied.size(), fixes.size());
+        for (const auto& p : core::corrections_validate(fixes)) lg->warn("{}", p);
+        for (const auto& id : crep.superseded)
+            lg->warn("correction for {} not applied: the registry now lists a "
+                     "different address", id);
+        for (const auto& id : crep.unknown)
+            lg->warn("correction for {}: no such broker in the roster", id);
     }
 
     // Validation is loud by design -- a bad roster is a bug in the DATA, and

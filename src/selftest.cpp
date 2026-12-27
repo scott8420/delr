@@ -9,6 +9,7 @@
 #include "core/Broker.hpp"
 #include "core/Case.hpp"
 #include "core/Chase.hpp"
+#include "core/Corrections.hpp"
 #include "core/Compose.hpp"
 #include "core/Egress.hpp"
 #include "core/Guide.hpp"
@@ -2417,10 +2418,12 @@ int run() {
         Saved s_state("DELR_STATE"), s_xdg("XDG_DATA_HOME"), s_home("HOME"),
               s_cases("DELR_CASES"), s_egress("DELR_EGRESS"),
               s_roster("DELR_ROSTER"), s_rules("DELR_RULES"),
-              s_assets("DELR_ASSETS"), s_statutes("DELR_STATUTES");
+              s_assets("DELR_ASSETS"), s_statutes("DELR_STATUTES"),
+              s_corrections("DELR_CORRECTIONS");
         for (const char* n : {"DELR_STATE", "XDG_DATA_HOME", "HOME",
                               "DELR_CASES", "DELR_EGRESS", "DELR_ROSTER",
-                              "DELR_RULES", "DELR_ASSETS", "DELR_STATUTES"})
+                              "DELR_RULES", "DELR_ASSETS", "DELR_STATUTES",
+                              "DELR_CORRECTIONS"})
             ::unsetenv(n);
 
         // The refusal, first, because it is the interesting one. With no home
@@ -2474,6 +2477,8 @@ int run() {
         // on the profile under state.
         check(P::statutes_file() == "/opt/delr/data/statutes.json",
               "and the statutes are an asset, filed with them");
+        check(P::corrections_file() == "/opt/delr/data/corrections.json",
+              "and so are the corrections");
         ::setenv("XDG_DATA_HOME", "/elsewhere", 1);
         check(P::roster_file() == "/opt/delr/data/brokers.json",
               "and moving the state dir does not move them");
@@ -2736,6 +2741,101 @@ int run() {
         badhost[0].hosts.push_back("https://alpha.example/x");
         check(!roster_validate(badhost).empty(),
               "a URL where a bare hostname belongs is caught, not left to never match");
+
+        // ── corrections ──────────────────────────────────────────────────────
+        std::printf("\ncorrections (a filed address that is the wrong one)\n");
+        const std::string filed = roster_find(first, "alpha")->opt_out_email;
+        Correction web;
+        web.broker_id      = "alpha";
+        web.replaces_email = filed;
+        web.method         = Method::Web;
+        web.opt_out_url    = "https://alpha.example/form";
+        web.basis          = Basis::Company;
+        web.source         = "https://alpha.example/privacy";
+        web.reviewed       = "2026-12-27";
+        check(corrections_validate({web}).empty(), "a complete correction validates clean");
+
+        CorrectionReport c1;
+        const Roster fixed = corrections_apply(first, {web}, &c1);
+        const Broker* fa = roster_find(fixed, "alpha");
+        check(c1.applied.size() == 1 && fa->method == Method::Web &&
+                  fa->opt_out_url == "https://alpha.example/form",
+              "a web correction moves the broker to its form");
+        check(compose_channel(*fa) == Method::Web && fa->opt_out_email.empty(),
+              "and withdraws the filed address, so no request falls back to it");
+        check(roster_validate(fixed).empty(), "the corrected roster validates");
+        check(roster_find(first, "alpha")->opt_out_email == filed,
+              "the roster it was given is untouched -- this is an overlay");
+
+        // The reason the module exists, both halves of it.
+        ImportReport m6;
+        const Roster reimported = roster_merge(fixed, in, m6);
+        check(roster_find(reimported, "alpha")->opt_out_email == filed,
+              "an import DOES undo a fix saved into the roster");
+        ImportReport m7;
+        CorrectionReport c2;
+        const Roster again = corrections_apply(roster_merge(first, in, m7), {web}, &c2);
+        check(c2.applied.size() == 1 && roster_find(again, "alpha")->method == Method::Web,
+              "and laying it over afterwards survives one");
+
+        Roster refiled = in;
+        refiled[0].opt_out_email = "new@alpha.example";
+        ImportReport m8;
+        CorrectionReport c3;
+        const Roster moved = corrections_apply(roster_merge(first, refiled, m8), {web}, &c3);
+        check(c3.applied.empty() && c3.superseded.size() == 1 &&
+                  roster_find(moved, "alpha")->opt_out_email == "new@alpha.example",
+              "a company that refiles outranks a correction to its old filing");
+
+        Correction mail = web;
+        mail.method        = Method::Email;
+        mail.opt_out_url.clear();
+        mail.opt_out_email = "removals@alpha.example";
+        const Roster mailed = corrections_apply(first, {mail});
+        check(roster_find(mailed, "alpha")->opt_out_email == "removals@alpha.example" &&
+                  roster_find(mailed, "alpha")->opt_out_url ==
+                      roster_find(first, "alpha")->opt_out_url,
+              "an email correction with no url keeps the roster's");
+
+        Correction ghost = web;
+        ghost.broker_id = "nobody";
+        CorrectionReport c4;
+        corrections_apply(first, {ghost}, &c4);
+        check(c4.unknown.size() == 1, "a correction for a broker nobody has is reported");
+
+        Correction nourl = web;
+        nourl.opt_out_url.clear();
+        CorrectionReport c5;
+        const Roster unhurt = corrections_apply(first, {nourl}, &c5);
+        check(!corrections_validate({nourl}).empty() && c5.applied.empty() &&
+                  roster_find(unhurt, "alpha")->opt_out_email == filed,
+              "a malformed one is caught and cannot leave a broker unreachable");
+        Correction nosource = web;
+        nosource.source.clear();
+        nosource.basis = Basis::Unknown;
+        nosource.reviewed = "last week";
+        check(corrections_validate({nosource}).size() == 3,
+              "who says so, where, and when are all required");
+        check(corrections_validate({web, mail}).size() == 1,
+              "two corrections for one broker is caught");
+
+        std::string cferr;
+        check(corrections_load(tmp_path("delr_no_such_file.json"), &cferr).empty() &&
+                  cferr.empty(),
+              "an absent corrections file is not an error");
+        const std::string cf = tmp_path("delr_selftest_corrections.json");
+        { std::ofstream o(cf);
+          o << R"({"corrections":[{"broker_id":"alpha","replaces_email":"a@x.example",)"
+               R"("method":"email","opt_out_email":"b@x.example","basis":"reported",)"
+               R"("source":"https://x.example","reviewed":"2026-12-27"}]})"; }
+        const Corrections read = corrections_load(cf, &cferr);
+        check(read.size() == 1 && cferr.empty() && corrections_validate(read).empty() &&
+                  read[0].basis == Basis::Reported && read[0].method == Method::Email,
+              "a corrections file reads back field for field");
+        { std::ofstream o(cf); o << R"({"corrections":[{"broker_id":7}]})"; }
+        check(corrections_load(cf, &cferr).empty() && !cferr.empty(),
+              "a field of the wrong type is an error, not a crash");
+        std::remove(cf.c_str());
     }
 
     // ── core/Profile -- table four ───────────────────────────────────────────

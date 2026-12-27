@@ -53,6 +53,10 @@ std::string asset_dir();
 std::string roster_file();
 std::string rules_file();
 
+// `DELR_CORRECTIONS` wins outright, else the file inside `asset_dir`. Laid over
+// the roster after it loads; see `core/Corrections` for why it is not in it.
+std::string corrections_file();
+
 // `DELR_STATUTES` wins outright, else the file inside `asset_dir`.
 //
 // The third asset, and the first one that is about the USER'S rights rather

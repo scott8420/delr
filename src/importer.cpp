@@ -2,6 +2,7 @@
 
 #include "Paths.hpp"
 #include "core/Broker.hpp"
+#include "core/Corrections.hpp"
 #include "core/RosterImport.hpp"
 
 #include <cstdio>
@@ -80,6 +81,23 @@ int run(const std::string& csv_path, const std::string& out_path) {
         return 2;
     }
     std::printf("\nwritten.\n");
+
+    // The import is the moment a correction can go stale, so it is the moment
+    // to say so. Reported only: the file just written holds what was filed.
+    std::string fix_err;
+    const Corrections fixes = corrections_load(paths::corrections_file(), &fix_err);
+    if (!fix_err.empty())
+        std::fprintf(stderr, "delr: corrections unreadable (%s)\n", fix_err.c_str());
+    CorrectionReport crep;
+    corrections_apply(merged, fixes, &crep);
+    if (!fixes.empty())
+        std::printf("\ncorrections still in force  %zu of %zu\n",
+                    crep.applied.size(), fixes.size());
+    for (const auto& id : crep.superseded)
+        std::printf("  %s: now files a different address -- re-read its correction\n",
+                    id.c_str());
+    for (const auto& id : crep.unknown)
+        std::printf("  %s: no such broker in this roster\n", id.c_str());
     return 0;
 }
 

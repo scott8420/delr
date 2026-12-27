@@ -8,8 +8,11 @@
 #include "selftest.hpp"
 #include "core/Broker.hpp"
 #include "core/Case.hpp"
+#include "core/Chase.hpp"
 #include "core/Compose.hpp"
 #include "core/Egress.hpp"
+#include "core/Guide.hpp"
+#include "core/Notices.hpp"
 #include "core/Intake.hpp"
 #include "core/Journal.hpp"
 #include "core/PageRules.hpp"
@@ -17,6 +20,7 @@
 #include "core/Profile.hpp"
 #include "core/RosterImport.hpp"
 #include "core/Statute.hpp"
+#include "core/Teach.hpp"
 #include "net/Fetch.hpp"
 #include "net/Observer.hpp"
 #include "Paths.hpp"
@@ -3758,6 +3762,1047 @@ int run() {
                   compose_log_ref(r).find("Jane") == std::string::npos &&
                   compose_log_ref(r).find("example") == std::string::npos,
               "and the log ref carries no name, no address and no url");
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // core/Teach -- authoring a rule by reading a page
+    //
+    // The two sample pages below are the whole argument of the module in
+    // miniature: the same site chrome on both, a listing on one, a "no results"
+    // on the other, and the user's own name sitting on the listing page waiting
+    // to be clicked by mistake.
+    // ─────────────────────────────────────────────────────────────────────────
+    const std::string kListingPage =
+        "<html><head><title>Example People Search</title>"
+        "<style>.hidden{display:none}</style>"
+        "<script>var x = 'no results found';</script></head>"
+        "<body><nav>Example People Search</nav>"
+        "<h1>Background Report for John Smith</h1>"
+        "<p>John&nbsp;Smith, 52, Centerville TN</p>"
+        "<a href='/r/1'>View Full Report</a>"
+        "<p>This report may contain addresses, relatives, phone numbers and "
+        "other public records gathered from a variety of sources, and is "
+        "provided for informational purposes only.</p>"
+        "<footer>Example People Search &mdash; all rights reserved</footer>"
+        "</body></html>";
+
+    const std::string kGonePage =
+        "<html><head><title>Example People Search</title></head>"
+        "<body><nav>Example People Search</nav>"
+        "<h1>No results found.</h1>"
+        "<p>We could not find anyone matching that name.</p>"
+        "<footer>Example People Search &mdash; all rights reserved</footer>"
+        "</body></html>";
+
+    auto mkdraft = [&](bool with_listing, bool with_gone) {
+        TeachDraft d;
+        d.broker_id = "example-web";
+        d.needles.terms = {"john smith", "centerville"};
+        if (with_listing) teach_set_sample(d, Sample::Listing, kListingPage);
+        if (with_gone)    teach_set_sample(d, Sample::Gone, kGonePage);
+        return d;
+    };
+
+    std::printf("\nthe page, cut where a reader would cut it\n");
+    {
+        const auto segs = page_segments(kGonePage);
+        auto has = [&](const std::string& s) {
+            return std::find(segs.begin(), segs.end(), s) != segs.end();
+        };
+        check(has("no results found.") && has("we could not find anyone matching that name."),
+              "markup says where the phrases are, so the segmenter cuts there");
+        check(!has("no results found. we could not find anyone matching that name."),
+              "and does not run two elements together");
+
+        // The wall that blocks libcurl is the wall a person pastes around by
+        // hand, and what they paste is browser TEXT with no tags in it at all.
+        const auto plain = page_segments("No results found.\nWe could not find "
+                                         "anyone matching that name.\n");
+        check(plain.size() == 2 && plain[0] == "no results found.",
+              "a page pasted as plain text cuts at its newlines instead");
+
+        const auto listing = page_segments(kListingPage);
+        auto contains_any = [&](const std::string& sub) {
+            for (const std::string& s : listing)
+                if (s.find(sub) != std::string::npos) return true;
+            return false;
+        };
+        check(!contains_any("var x"),
+              "script bodies never become candidate markers");
+        check(contains_any("view full report"), "but the page's own copy does");
+
+        // The long paragraph on the listing page is over the default cap.
+        check(!contains_any("informational purposes only") &&
+                  page_segments(kListingPage, 0).size() > listing.size(),
+              "runs too long to be a marker are dropped, not truncated");
+
+        check(page_text(kGonePage).find("no results found.") != std::string::npos,
+              "and every segment still matches the page it came from");
+    }
+
+    std::printf("\nthe phrase that carries you along with it\n");
+    {
+        TeachDraft d = mkdraft(true, true);
+
+        // The natural thing to click, and the thing that would put a name in a
+        // file built to be shared.
+        const MarkerProblem p = teach_add(d, Bucket::Present, "John Smith, 52, Centerville TN");
+        check(p == MarkerProblem::CarriesNeedle, "a phrase with your own details in it is refused");
+        check(marker_problem_blocking(p), "and the refusal blocks rather than warns");
+        check(d.present.empty(), "so nothing was added");
+
+        check(teach_add(d, Bucket::Present, "Background Report for") == MarkerProblem::None,
+              "the same line minus the name is a perfectly good marker");
+
+        // The needle test is against the MARKER, not against the page.
+        check(d.present.size() == 1 && d.present[0] == "background report for",
+              "and it is stored normalised, so the file says what the matcher runs");
+    }
+
+    std::printf("\nwhat the second page is for\n");
+    {
+        TeachDraft d = mkdraft(true, true);
+
+        check(teach_add(d, Bucket::Present, "Example People Search") ==
+                  MarkerProblem::OnBothPages,
+              "a presence marker that is also on the empty page is site chrome");
+        check(d.present.empty(), "and is refused rather than quietly weakening the rule");
+
+        check(teach_add(d, Bucket::Fingerprint, "Example People Search") ==
+                  MarkerProblem::None,
+              "the same phrase is exactly what the fingerprint wants");
+
+        check(teach_add(d, Bucket::Fingerprint, "View Full Report") ==
+                  MarkerProblem::OnlyOnOnePage,
+              "chrome missing from one of the two pages is not chrome");
+        check(!marker_problem_blocking(MarkerProblem::OnlyOnOnePage) &&
+                  d.fingerprint.size() == 2,
+              "though that one is a warning -- it may still be what the author meant");
+
+        check(teach_add(d, Bucket::Absent, "We could not find anyone matching") ==
+                  MarkerProblem::None,
+              "an absence marker read off the page that says so");
+        check(teach_add(d, Bucket::Present, "we could not find anyone matching") ==
+                  MarkerProblem::InOtherBucket,
+              "and it cannot then also mean the opposite");
+
+        check(teach_add(d, Bucket::Absent, "We could not find anyone matching") ==
+                  MarkerProblem::AlreadyListed,
+              "nor be listed twice");
+        check(teach_add(d, Bucket::Present, "moon landing photographs") ==
+                  MarkerProblem::NotOnThisPage,
+              "nor be a phrase nobody has ever seen match");
+        check(teach_add(d, Bucket::Present, "the") == MarkerProblem::TooShort,
+              "nor be short enough to match every page ever written");
+    }
+
+    std::printf("\none page, and what it cannot tell you\n");
+    {
+        TeachDraft d = mkdraft(true, false);
+        check(teach_add(d, Bucket::Absent, "No results found.") ==
+                  MarkerProblem::Untestable,
+              "with no empty page captured, an absence marker cannot be checked");
+        check(d.absent.size() == 1,
+              "it is still added -- a warning, because refusing would refuse the "
+              "whole broker");
+
+        check(teach_add(d, Bucket::Fingerprint, "Example People Search") ==
+                  MarkerProblem::None,
+              "a fingerprint is judged against every page there is, so one is enough");
+    }
+
+    std::printf("\nthe module proposing markers rather than only judging them\n");
+    {
+        TeachDraft d = mkdraft(true, true);
+        const auto sug = teach_suggestions(d);
+        auto find = [&](const std::string& t) -> const Suggestion* {
+            for (const Suggestion& s : sug) if (s.text == t) return &s;
+            return nullptr;
+        };
+
+        const Suggestion* gone = find("no results found.");
+        const Suggestion* here = find("view full report");
+        const Suggestion* both = find("example people search");
+        check(gone && gone->suggests == Bucket::Absent,
+              "a phrase only on the empty page is an absence marker");
+        check(here && here->suggests == Bucket::Present,
+              "a phrase only on the listing is a presence marker");
+        check(both && both->suggests == Bucket::Fingerprint,
+              "a phrase on both is the fingerprint -- the whole classification, "
+              "and it needs both pages to exist");
+
+        check(!sug.empty() && sug.front().suggests == Bucket::Absent,
+              "absence leads the list: it is the half nobody can see from their "
+              "own listing");
+
+        for (const Suggestion& s : sug)
+            if (s.text.find("john smith") != std::string::npos ||
+                s.text.find("centerville") != std::string::npos)
+                check(false, "a suggestion carried a needle");
+        check(true, "and no suggestion carries the user's own terms at all");
+
+        // Not offered-and-refused: never put on screen. A suggestion list is a
+        // thing people screenshot.
+        TeachDraft taught = mkdraft(true, true);
+        teach_add(taught, Bucket::Absent, "No results found.");
+        const auto after = teach_suggestions(taught);
+        check(!std::any_of(after.begin(), after.end(),
+                           [](const Suggestion& s) { return s.text == "no results found."; }),
+              "and a marker already taken stops being suggested");
+    }
+
+    std::printf("\nthe rule, run while it is being written\n");
+    {
+        TeachDraft d;
+        check(teach_preview(d).readiness == Readiness::NoBroker,
+              "no broker: nothing to file a rule under");
+        d.broker_id = "example-web";
+        check(teach_preview(d).readiness == Readiness::NoSample,
+              "no page: nothing to judge");
+
+        d = mkdraft(true, true);
+        check(teach_preview(d).readiness == Readiness::NoFingerprint,
+              "no fingerprint: a login wall would read as a listing");
+        teach_add(d, Bucket::Fingerprint, "Example People Search");
+        check(teach_preview(d).readiness == Readiness::NoPresent,
+              "then the half that says the record is there");
+        teach_add(d, Bucket::Present, "View Full Report");
+        check(teach_preview(d).readiness == Readiness::NoAbsent,
+              "then the half that decides a listing has come down");
+
+        teach_add(d, Bucket::Absent, "No results found.");
+        const TeachPreview ok = teach_preview(d);
+        check(ok.readiness == Readiness::Ready, "and then the rule works");
+        check(ok.ran_listing && ok.listing == PageVerdict::Present &&
+                  ok.ran_gone && ok.gone == PageVerdict::Absent,
+              "proven by running the real page_check over both captured pages, "
+              "not by counting markers");
+        check(readiness_savable(Readiness::Ready) && ok.problems.empty(),
+              "savable, with nothing the validator objects to");
+
+        // The failure the preview exists to make visible: a marker that looked
+        // reasonable and does not actually make the page read correctly.
+        TeachDraft bad = mkdraft(true, true);
+        teach_add(bad, Bucket::Fingerprint, "Example People Search");
+        teach_add(bad, Bucket::Absent, "No results found.");
+        bad.present.push_back("criminal records check");   // never judged; forced in
+        const TeachPreview wrong = teach_preview(bad);
+        check(wrong.readiness == Readiness::ListingWrong &&
+                  wrong.listing == PageVerdict::Silent,
+              "a marker that does not match leaves the listing page unreadable, "
+              "and the preview says so before the rule ships");
+        check(!readiness_savable(Readiness::ListingWrong),
+              "and that cannot be saved");
+
+        TeachDraft half = mkdraft(true, false);
+        teach_add(half, Bucket::Fingerprint, "Example People Search");
+        teach_add(half, Bucket::Present, "View Full Report");
+        teach_add(half, Bucket::Absent, "No results found.");
+        const TeachPreview one = teach_preview(half);
+        check(one.readiness == Readiness::UntestedGone && one.ran_listing &&
+                  !one.ran_gone,
+              "one page gives a weaker answer that says it is weaker");
+        check(readiness_savable(Readiness::UntestedGone),
+              "savable anyway -- half a rule that admits it beats no rule");
+    }
+
+    std::printf("\nwhat comes out, and what does not\n");
+    {
+        TeachDraft d = mkdraft(true, true);
+        teach_add(d, Bucket::Fingerprint, "Example People Search");
+        teach_add(d, Bucket::Present, "Background Report for");
+        teach_add(d, Bucket::Absent, "No results found.");
+        d.needs_needle = true;
+        d.notes = "Taught from a live page.";
+
+        const PageRule p = teach_rule(d, "2026-08-23");
+        check(p.reviewed == "2026-08-23",
+              "the review date is EARNED: the author just read the live page");
+        check(p.broker_id == "example-web" && p.needs_needle && !p.funnel_only,
+              "and the rule carries what the draft was for");
+        check(rules_validate({p}).empty(), "a taught rule passes the file's own gate");
+
+        // The samples and the needles do not travel. This is the property the
+        // whole module is arranged around, so it is checked rather than assumed.
+        std::string all;
+        for (const auto* l : {&p.fingerprint, &p.present, &p.absent})
+            for (const std::string& m : *l) all += m + " ";
+        all += p.notes + " " + p.reviewed + " " + p.broker_id;
+        check(all.find("john smith") == std::string::npos &&
+                  all.find("centerville") == std::string::npos &&
+                  all.find("52") == std::string::npos,
+              "and carries no needle, no page and nothing about the person");
+
+        const TeachDraft again = teach_from_rule(p);
+        check(again.present == d.present && again.absent == d.absent &&
+                  again.needs_needle && again.listing.text.empty(),
+              "re-teaching a rotted rule starts from what is there, with no "
+              "samples inherited");
+
+        const std::string ref = teach_log_ref(d);
+        check(ref.find("john smith") == std::string::npos &&
+                  ref.find("background report") == std::string::npos &&
+                  ref.find("example people search") == std::string::npos,
+              "and the log ref carries counts, never a marker and never a needle");
+
+        for (MarkerProblem m : {MarkerProblem::None, MarkerProblem::Blank,
+                                MarkerProblem::TooShort, MarkerProblem::CarriesNeedle,
+                                MarkerProblem::NotOnThisPage, MarkerProblem::AlreadyListed,
+                                MarkerProblem::InOtherBucket, MarkerProblem::OnBothPages,
+                                MarkerProblem::TooLong, MarkerProblem::OnlyOnOnePage,
+                                MarkerProblem::Untestable}) {
+            if (std::string(marker_problem_text(m)).empty() ||
+                std::string(marker_problem_name(m)) == "unknown")
+                check(false, std::string("marker problem ") + marker_problem_name(m) +
+                                 " has words");
+        }
+        for (Readiness r : {Readiness::NoBroker, Readiness::NoSample,
+                            Readiness::NoFingerprint, Readiness::NoPresent,
+                            Readiness::NoAbsent, Readiness::ListingWrong,
+                            Readiness::GoneWrong, Readiness::Invalid,
+                            Readiness::UntestedGone, Readiness::Ready}) {
+            if (std::string(readiness_text(r)).empty() ||
+                std::string(readiness_name(r)) == "unknown")
+                check(false, std::string("readiness ") + readiness_name(r) + " has words");
+        }
+        for (Bucket b : {Bucket::Fingerprint, Bucket::Present, Bucket::Absent}) {
+            if (std::string(bucket_text(b)).empty() ||
+                std::string(bucket_name(b)) == "unknown")
+                check(false, std::string("bucket ") + bucket_name(b) + " has words");
+        }
+        check(true, "every problem, readiness and bucket has a name and a sentence");
+    }
+
+    std::printf("\ntwo rules files, one table\n");
+    {
+        PageRules shipped;
+        PageRule a; a.broker_id = "alpha"; a.fingerprint = {"alpha co"};
+        a.present = {"record on file"}; a.absent = {"no matching record"};
+        a.notes = "shipped";
+        PageRule b; b.broker_id = "beta"; b.fingerprint = {"beta co"};
+        b.present = {"report ready"}; b.absent = {"nothing found here"};
+        shipped = {a, b};
+
+        PageRule mine = a;
+        mine.notes = "taught";
+        mine.absent = {"no matching record", "this record has been deleted"};
+
+        const PageRules merged = rules_merge(shipped, {mine});
+        check(merged.size() == 2, "an authored rule replaces rather than joins");
+        const PageRule* got = rules_find(merged, "alpha");
+        check(got && got->notes == "taught" && got->absent.size() == 2,
+              "and wins -- the shipped rule that rotted is what somebody sat "
+              "down to re-teach");
+        check(rules_find(merged, "beta") != nullptr,
+              "brokers nobody has taught keep the rule that shipped");
+
+        PageRule fresh; fresh.broker_id = "gamma"; fresh.fingerprint = {"gamma co"};
+        fresh.present = {"profile found"}; fresh.absent = {"no such person"};
+        PageRules grown = merged;
+        rules_upsert(grown, fresh);
+        check(grown.size() == 3 && rules_find(grown, "gamma"),
+              "a rule for a broker with none appends");
+
+        PageRule anon; anon.broker_id = "";
+        rules_upsert(grown, anon);
+        check(grown.size() == 3, "and a rule nothing can find is not a rule");
+
+        check(rules_validate(merged).empty(),
+              "the merged table is the one that has to validate, and does");
+
+        // The pump both files share.
+        const std::string f = tmp_path("delr_rules_local.json");
+        check(rules_save(f, {mine}) && rules_load(f).size() == 1 &&
+                  rules_load(f)[0].absent.size() == 2,
+              "and the authored file round-trips through the same pump as the "
+              "shipped one");
+        std::filesystem::remove(f);
+    }
+
+    std::printf("\nthe arc: an unreadable broker, taught, and then read\n");
+    {
+        // The whole point of the session in one check. Before: a broker with
+        // no rule is fetchable and unreadable, and the caseload says so rather
+        // than guessing. After: the same bytes produce a removal.
+        Caseload load = {mkcase("c-1", "example-web")};
+        check(page_check(nullptr, 200, kGonePage) == PageVerdict::NoRule &&
+                  page_outcome(PageVerdict::NoRule).outcome == Outcome::Indeterminate,
+              "with no rule, the broker's own “no results” page tells us nothing");
+
+        TeachDraft d = mkdraft(true, true);
+        teach_add(d, Bucket::Fingerprint, "Example People Search");
+        teach_add(d, Bucket::Present, "View Full Report");
+        teach_add(d, Bucket::Absent, "No results found.");
+        const PageRule taught = teach_rule(d, "2026-08-23");
+
+        // Through the pump and the merge, as the Shell does it -- not from the
+        // struct in hand. A rule that only works before it has been written to
+        // a file and read back is a rule that works in a test.
+        const std::string local = tmp_path("delr_arc_local.json");
+        check(rules_save(local, {taught}), "the authored rule writes");
+        const PageRules merged = rules_merge({}, rules_load(local));
+        const PageRule* live = rules_find(merged, "example-web");
+        check(live != nullptr, "and comes back out of the merged table");
+
+        const PageVerdict v = page_check(live, 200, kGonePage);
+        check(v == PageVerdict::Absent &&
+                  page_outcome(v).outcome == Outcome::NotFound,
+              "and now the same bytes read as a removal");
+
+        // Fail-closed still governs everything around it. Teaching a rule does
+        // not teach the app to believe a wall.
+        check(page_check(live, 403, kGonePage) != PageVerdict::Absent &&
+                  page_outcome(page_check(live, 403, kGonePage)).outcome ==
+                      Outcome::Indeterminate,
+              "while a wall serving the same body is still no evidence at all");
+
+        const Case after = apply_page_verdict(load[0], v, "2026-08-23", 45);
+        check(after.outcome == Outcome::NotFound &&
+                  after.status == load[0].status,
+              "the caseload records what was seen and still leaves believing "
+              "it to promotion_for");
+        std::filesystem::remove(local);
+    }
+
+    std::printf("\nwhere an authored rule lives\n");
+    {
+        const std::string keep_state = std::getenv("DELR_STATE") ? std::getenv("DELR_STATE") : "";
+        setenv("DELR_STATE", "/tmp/delr_teach_state", 1);
+        unsetenv("DELR_RULES_LOCAL");
+        check(delr::paths::rules_local_file() == "/tmp/delr_teach_state/rules.local.json",
+              "an authored rule lands under state, which is the writable place "
+              "that is not the source tree");
+        check(delr::paths::rules_local_file() != delr::paths::rules_file(),
+              "and never on top of the asset that ships in git");
+        setenv("DELR_RULES_LOCAL", "/tmp/elsewhere.json", 1);
+        check(delr::paths::rules_local_file() == "/tmp/elsewhere.json",
+              "with the same per-file override every other path has");
+        unsetenv("DELR_RULES_LOCAL");
+        if (keep_state.empty()) unsetenv("DELR_STATE");
+        else setenv("DELR_STATE", keep_state.c_str(), 1);
+    }
+
+
+    // ── core/Chase -- where a request stands, worked out rather than stored ──
+    std::printf("\n\ncore/Chase -- the follow-up nobody was doing\n");
+    {
+        // A statute with real numbers, so the arithmetic has something to bite
+        // on. Shaped like California's: 45 days, 45 more if they say so.
+        Statute law;
+        law.id = "us-xx-test";
+        law.jurisdiction = "US-XX";
+        law.name = "Test Deletion Act";
+        law.respond_days = 45;
+        law.extension_days = 45;
+
+        const std::string today = "2026-08-23";
+
+        // A filing, journalled. `filed` is 2026-06-01, so the plain deadline is
+        // 2026-07-16 -- past -- and the extended one is 2026-08-30, which is not.
+        const auto filed_case = [](const std::string& id) {
+            Case k = mkcase(id, "acme");
+            k.status = Status::Requested;
+            k.requested = "2026-06-01";
+            return k;
+        };
+        const auto row = [](const Case& k, Kind kind, const std::string& date) {
+            Entry e;
+            e.seq = 0;
+            e.date = date;
+            e.case_id = k.id;
+            e.broker_id = k.broker_id;
+            e.kind = kind;
+            return e;
+        };
+
+        std::printf("\nthe enum round-trips, because it will be on disk forever\n");
+        {
+            const Answer answers[] = {Answer::None, Answer::Acknowledged,
+                                      Answer::Extended, Answer::Verification,
+                                      Answer::Confirmed, Answer::Refused};
+            bool ok = true;
+            for (Answer a : answers) if (answer_from(answer_name(a)) != a) ok = false;
+            check(ok, "every Answer survives a name/from round trip");
+
+            const Refusal grounds[] = {Refusal::None, Refusal::Exempt,
+                                       Refusal::NoRecord, Refusal::Unverified,
+                                       Refusal::Denied};
+            ok = true;
+            for (Refusal r : grounds) if (refusal_from(refusal_name(r)) != r) ok = false;
+            check(ok, "and every Refusal ground with it");
+
+            check(status_from(status_name(Status::Refused)) == Status::Refused,
+                  "Status::Refused round-trips, so a refused case survives a save");
+            check(kind_from(kind_name(Kind::Replied)) == Kind::Replied,
+                  "and Kind::Replied does, so the history of one survives too");
+            check(answer_from("what-they-said") == Answer::None,
+                  "an answer nobody recognises decodes to None rather than to a "
+                  "guess about what a company meant");
+        }
+
+        std::printf("\nan unfiled case is not overdue, however long it sits\n");
+        {
+            Journal j;
+            Case k = mkcase("c-unfiled", "acme");   // Found, never asked
+            const Chase ch = chase_for(k, j, &law, today);
+            check(ch.standing == Standing::Unfiled,
+                  "a listing nobody has asked about has no clock running");
+            check(ch.due_on.empty() && ch.days_left == 0,
+                  "and carries no deadline for anything to render");
+        }
+
+        std::printf("\nthe clock, and the day it runs out\n");
+        {
+            Journal j;
+            Case k = filed_case("c-clock");
+            j.push_back(row(k, Kind::Filed, "2026-06-01"));
+
+            check(chase_for(k, j, &law, "2026-07-01").standing == Standing::Waiting,
+                  "inside the window it is waiting");
+            check(chase_for(k, j, &law, "2026-07-01").days_left == 15,
+                  "and says how many days they have left");
+            check(chase_for(k, j, &law, "2026-07-16").standing == Standing::Waiting,
+                  "on the deadline itself it is still waiting -- they have the day");
+            check(chase_for(k, j, &law, "2026-07-16").days_left == 0,
+                  "with zero days left, which is not the same as no deadline");
+            check(chase_for(k, j, &law, "2026-07-17").standing == Standing::Overdue,
+                  "the day after, it is overdue");
+            check(chase_for(k, j, &law, today).days_left == -38,
+                  "and the number goes negative rather than resetting -- 'how "
+                  "long have they been late' is the sentence a complaint needs");
+            check(chase_for(k, j, &law, today).elapsed == 83,
+                  "elapsed is a second number and not a sign convention on the "
+                  "first, because Untimed has a duration and no deadline");
+            check(chase_for(k, j, &law, today).statute_id == "us-xx-test",
+                  "and the row that set the deadline rides along, so a follow-up "
+                  "cites the law that was in force and not the one that is");
+        }
+
+        std::printf("\nno law, no deadline -- and no invented one\n");
+        {
+            Journal j;
+            Case k = filed_case("c-untimed");
+            j.push_back(row(k, Kind::Filed, "2026-06-01"));
+
+            const Chase ch = chase_for(k, j, nullptr, today);
+            check(ch.standing == Standing::Untimed,
+                  "an unrepresented jurisdiction produces Untimed, never Overdue");
+            check(ch.due_on.empty(),
+                  "with no due date, because there is not one to print");
+            check(ch.elapsed == 83,
+                  "and still reports the days elapsed, which is the honest half "
+                  "of the sentence and the one that makes the missing statute "
+                  "row visible in the product");
+            check(!standing_needs_you(Standing::Untimed),
+                  "it does not join the queue: nobody is late, so there is "
+                  "nobody to chase");
+
+            Statute silent = law;
+            silent.respond_days = 0;
+            check(chase_for(k, j, &silent, today).standing == Standing::Untimed,
+                  "a statute row that states no deadline is the same as no row, "
+                  "and a zero must never render as 'due immediately'");
+        }
+
+        std::printf("\nthe three replies that are not answers\n");
+        {
+            Journal j;
+            Case k = filed_case("c-ack");
+            j.push_back(row(k, Kind::Filed, "2026-06-01"));
+            Entry ack = row(k, Kind::Replied, "2026-06-10");
+            ack.answer = Answer::Acknowledged;
+            j.push_back(ack);
+
+            check(chase_for(k, j, &law, today).standing == Standing::Overdue,
+                  "an acknowledgement does not stop the clock -- 'we received "
+                  "your request' is the cheapest thing a business can send and "
+                  "an app that treated it as an answer would be the instrument "
+                  "of running the clock out");
+
+            Entry ext = row(k, Kind::Replied, "2026-07-02");
+            ext.answer = Answer::Extended;
+            j.push_back(ext);
+            const Chase e = chase_for(k, j, &law, today);
+            check(e.standing == Standing::Waiting && e.extended,
+                  "claiming the statutory extension moves the deadline and the "
+                  "case is not overdue any more -- fail closed applies to their "
+                  "rights too");
+            check(e.due_on == "2026-08-30",
+                  "and the deadline in force is the extended one");
+
+            Entry ack2 = row(k, Kind::Replied, "2026-07-20");
+            ack2.answer = Answer::Acknowledged;
+            j.push_back(ack2);
+            check(chase_for(k, j, &law, today).extended,
+                  "the extension is STICKY: a later acknowledgement does not "
+                  "quietly revert the deadline to the short one and make a "
+                  "business late on a clock it was entitled to lengthen");
+
+            Journal v;
+            v.push_back(row(k, Kind::Filed, "2026-06-01"));
+            Entry ver = row(k, Kind::Replied, "2026-06-10");
+            ver.answer = Answer::Verification;
+            v.push_back(ver);
+            check(chase_for(k, v, &law, today).standing == Standing::Stalled,
+                  "'prove who you are' is Stalled and not Overdue -- the ball is "
+                  "the user's, and rendering it as a late business would send "
+                  "somebody to complain about a letter they never answered");
+            check(standing_needs_you(Standing::Stalled),
+                  "it still needs a person, because it is the person's move");
+        }
+
+        std::printf("\nrefusal, which is often the correct answer\n");
+        {
+            Journal j;
+            Case k = filed_case("c-no");
+            j.push_back(row(k, Kind::Filed, "2026-06-01"));
+            Entry no = row(k, Kind::Replied, "2026-06-20");
+            no.answer = Answer::Refused;
+            no.refusal = Refusal::Exempt;
+            j.push_back(no);
+
+            const Chase ch = chase_for(k, j, &law, today);
+            check(ch.standing == Standing::Refused,
+                  "a refusal stops the clock -- the answer came, it was no, and "
+                  "a case waiting for an answer that already arrived is the app "
+                  "failing to read its own mail");
+            check(ch.refusal == Refusal::Exempt,
+                  "and carries the ground, because a lawful FCRA exemption and a "
+                  "bare stonewall are opposite events");
+
+            const Case after = apply_replied(k, Answer::Refused, Refusal::Exempt, today);
+            check(after.status == Status::Refused,
+                  "the case records it too, so the row reads correctly without "
+                  "anybody opening the history");
+            check(caseload_validate(Caseload{after}).empty(),
+                  "and validates -- a refusal carries the requested date it was "
+                  "measured from");
+            Case forged = after;
+            forged.requested.clear();
+            check(!caseload_validate(Caseload{forged}).empty(),
+                  "while one without it does not: you cannot be refused "
+                  "something you never asked for");
+            const Case looked =
+                apply_check(after, Outcome::NotFound, Reason::None, today, 45);
+            check(promotion_for(looked, PromotionRule{1, false}) == Promotion::Removed,
+                  "and a refused case is still promotable, because they may take "
+                  "it down anyway and our own eyes outrank their letter");
+        }
+
+        std::printf("\na confirmation is not a removal. It is a reason to look.\n");
+        {
+            Journal j;
+            Case k = filed_case("c-claim");
+            j.push_back(row(k, Kind::Filed, "2026-06-01"));
+
+            const Case after = apply_replied(k, Answer::Confirmed, Refusal::None, today);
+            check(after.status == Status::Requested,
+                  "'we have removed your record' does NOT move the case to "
+                  "Removed -- that claim is the thing this entire program exists "
+                  "to distrust");
+            check(after.provenance == Provenance::BrokerClaim,
+                  "it is recorded as what it is: a claim, attributed");
+            check(after.next_check == today,
+                  "and what it earns is a check, scheduled for today. The "
+                  "broker's word is not believed; it is scheduled.");
+            check(after.outcome == k.outcome && after.last_verified == k.last_verified,
+                  "no outcome and no verification date move: a letter is not a "
+                  "look at a page");
+
+            Case verified = k;
+            verified.provenance = Provenance::SelfVerified;
+            verified.last_verified = "2026-07-01";
+            check(apply_replied(verified, Answer::Confirmed, Refusal::None, today)
+                          .provenance == Provenance::SelfVerified,
+                  "and a claim never writes over our own clean fetch, the same "
+                  "way apply_promotion overwrites a claim and not the reverse");
+
+            Entry conf = row(k, Kind::Replied, "2026-06-20");
+            conf.answer = Answer::Confirmed;
+            j.push_back(conf);
+            check(chase_for(after, j, &law, today).standing == Standing::Answered,
+                  "before we have looked, the standing is Answered -- a check is "
+                  "owed on it, not a person");
+            check(!standing_needs_you(Standing::Answered),
+                  "so it stays out of the chase queue: apply_replied already put "
+                  "it in caseload_due, and counting it twice would teach the user "
+                  "that the chase line is noise");
+        }
+
+        std::printf("\nthe sentence this program was built to print\n");
+        {
+            Journal j;
+            Case k = filed_case("c-liar");
+            j.push_back(row(k, Kind::Filed, "2026-06-01"));
+            Entry conf = row(k, Kind::Replied, "2026-06-20");
+            conf.answer = Answer::Confirmed;
+            j.push_back(conf);
+
+            // A wall after the claim. Not a contradiction, and this is the
+            // guard the whole standing hangs on.
+            Entry walled = row(k, Kind::Checked, "2026-06-25");
+            walled.outcome = Outcome::Indeterminate;
+            walled.reason = Reason::EgressBlocked;
+            j.push_back(walled);
+            check(chase_for(k, j, &law, today).standing == Standing::Answered,
+                  "a wall after the claim is NOT a contradiction -- Indeterminate "
+                  "is us failing to see, and no company gets called a liar "
+                  "because a CDN refused our exit address");
+
+            // A sighting BEFORE the claim is not one either.
+            Journal early;
+            early.push_back(row(k, Kind::Filed, "2026-06-01"));
+            Entry before = row(k, Kind::Checked, "2026-06-05");
+            before.outcome = Outcome::Listed;
+            early.push_back(before);
+            early.push_back(conf);
+            check(chase_for(k, early, &law, today).standing == Standing::Answered,
+                  "and neither is a sighting from before they wrote: the record "
+                  "was there, then they said they took it down, and nothing has "
+                  "checked since");
+
+            Entry seen = row(k, Kind::Checked, "2026-07-04");
+            seen.outcome = Outcome::Listed;
+            j.push_back(seen);
+            const Chase ch = chase_for(k, j, &law, today);
+            check(ch.standing == Standing::Contradicted,
+                  "they said it was gone on the 20th and we fetched the live "
+                  "page on the 4th and it was there. THAT is the product.");
+            check(ch.contradicted_on == "2026-07-04" && ch.answered_on == "2026-06-20",
+                  "and it carries both dates, because an accusation without them "
+                  "asks to be believed on the same terms as the broker");
+        }
+
+        std::printf("\nthe queue, worst first\n");
+        {
+            Caseload load;
+            Journal j;
+
+            Case a = filed_case("c-a");    // overdue by 38
+            Case b = filed_case("c-b");
+            b.requested = "2026-07-01";    // overdue by 8
+            Case c = filed_case("c-c");    // contradicted
+            Case d = filed_case("c-d");    // stalled
+            Case e = filed_case("c-e");    // refused
+            Case f = mkcase("c-f", "acme");// unfiled
+            Case g = filed_case("c-g");    // waiting: extended
+            Case h = filed_case("c-h");
+            h.status = Status::Removed;
+            h.provenance = Provenance::SelfVerified;
+            h.last_verified = "2026-07-01";
+
+            for (const Case* k : {&a, &b, &c, &d, &e, &g, &h})
+                j.push_back(row(*k, Kind::Filed, k->requested));
+
+            Entry cc = row(c, Kind::Replied, "2026-06-20"); cc.answer = Answer::Confirmed;
+            Entry cs = row(c, Kind::Checked, "2026-07-04"); cs.outcome = Outcome::Listed;
+            Entry dv = row(d, Kind::Replied, "2026-06-20"); dv.answer = Answer::Verification;
+            Entry er = row(e, Kind::Replied, "2026-06-20");
+            er.answer = Answer::Refused; er.refusal = Refusal::Denied;
+            Entry gx = row(g, Kind::Replied, "2026-07-02"); gx.answer = Answer::Extended;
+            j.push_back(cc); j.push_back(cs); j.push_back(dv); j.push_back(er); j.push_back(gx);
+
+            load = {a, b, c, d, e, f, g, h};
+
+            const auto q = chase_queue(load, j, &law, today);
+            check(q.size() == 5,
+                  "five of the eight want a person; waiting, unfiled and closed "
+                  "do not");
+            check(q[0].c->id == "c-c" && q[0].chase.standing == Standing::Contradicted,
+                  "the broker who said it was gone leads, because burying that "
+                  "under routine overdue rows would hide the one thing this app "
+                  "is for");
+            check(q[1].c->id == "c-a" && q[2].c->id == "c-b",
+                  "then the overdue, longest late first");
+            check(q[3].chase.standing == Standing::Stalled &&
+                      q[4].chase.standing == Standing::Refused,
+                  "then the one waiting on the user, then the one already "
+                  "answered no");
+
+            const ChaseTally t = chase_tally(chase_all(load, j, &law, today));
+            check(t.total == 8 && t.needs_you == 5,
+                  "the tally counts every case and agrees with the queue about "
+                  "how many of them need somebody");
+            check(t.unfiled == 1 && t.waiting == 1 && t.overdue == 2 &&
+                      t.stalled == 1 && t.refused == 1 && t.contradicted == 1 &&
+                      t.closed == 1,
+                  "and splits them out, so the cases page can say what it is "
+                  "counting rather than showing one number");
+        }
+
+        std::printf("\nthe anchor a deadline runs from\n");
+        {
+            Case k = filed_case("c-anchor");
+            Journal j;
+            j.push_back(row(k, Kind::Filed, "2026-06-01"));
+            Entry again = row(k, Kind::Filed, "2026-08-01");
+            again.channel = Method::Email;
+            j.push_back(again);
+            check(chase_for(k, j, &law, today).filed_on == "2026-06-01",
+                  "a second request is a follow-up: the clock runs from the "
+                  "FIRST one, and an app that reset it would hand a broker a "
+                  "fresh deadline for ignoring the last one");
+
+            Journal none;
+            check(chase_for(k, none, &law, today).filed_on == "2026-06-01",
+                  "with the case's own copy as the fallback when the journal "
+                  "line failed to write -- the one loss record_entry is "
+                  "deliberately allowed to take without failing the user's act");
+
+            Case bare = mkcase("c-bare", "acme");
+            bare.status = Status::Requested;   // filed, and no date anywhere
+            check(chase_for(bare, none, &law, today).standing == Standing::Unfiled,
+                  "and a Requested case with no usable date reads as unfiled "
+                  "rather than as overdue -- a broken row is caseload_validate's "
+                  "to report, and the safe direction here accuses nobody");
+        }
+
+        std::printf("\nwhat a reply may and may not be attached to\n");
+        {
+            Case found = mkcase("c-found", "acme");
+            check(apply_replied(found, Answer::Confirmed, Refusal::None, today)
+                          .status == Status::Found,
+                  "a reply to a request that never went out changes nothing -- "
+                  "inventing a requested date to make one fit would forge the "
+                  "anchor a statutory deadline runs from");
+
+            Case gone = filed_case("c-gone");
+            gone.status = Status::Abandoned;
+            check(apply_replied(gone, Answer::Refused, Refusal::Denied, today)
+                          .status == Status::Abandoned,
+                  "and a closed case stays closed: a letter does not reopen a "
+                  "decision, and silently doing so would lose the reason it shut");
+        }
+
+        std::printf("\nthe journal guards a reply the way it guards a check\n");
+        {
+            Case k = filed_case("c-guard");
+            Entry e = entry_replied(k, Answer::Refused, Refusal::Exempt, today);
+            check(e.kind == Kind::Replied && e.answer == Answer::Refused &&
+                      e.refusal == Refusal::Exempt,
+                  "entry_replied carries what was said and on what ground");
+            check(e.outcome == Outcome::Never && e.reason == Reason::None,
+                  "and no outcome, because a letter is not a look at a page");
+
+            Entry drift = entry_replied(k, Answer::Acknowledged, Refusal::Denied, today);
+            check(drift.refusal == Refusal::None,
+                  "a ground offered with a non-refusal is dropped at the builder, "
+                  "the same way a Reason is dropped from a clean Outcome");
+
+            Journal j;
+            e.seq = 1;
+            j.push_back(e);
+            check(journal_validate(j).empty(), "a well-formed reply validates");
+
+            Entry silent = e;
+            silent.answer = Answer::None; silent.refusal = Refusal::None;
+            check(!journal_validate(Journal{silent}).empty(),
+                  "a reply that cannot say what was said does not -- that is a "
+                  "row recording only that somebody got mail");
+
+            Entry groundless = e;
+            groundless.refusal = Refusal::None;
+            check(!journal_validate(Journal{groundless}).empty(),
+                  "nor does a refusal with no ground");
+
+            check(journal_last_reply(j, "c-guard") != nullptr &&
+                      journal_last_reply(j, "nobody") == nullptr,
+                  "and journal_last_reply finds the last thing they said, or "
+                  "nothing at all");
+        }
+
+        std::printf("\nan older delr reading a newer journal\n");
+        {
+            // The forward-tolerance contract, exercised on the kind s18's header
+            // could not have named. A binary that does not understand `replied`
+            // must hand the row back unchanged rather than delete somebody's
+            // proof that a broker refused them.
+            const std::string f = tmp_path("delr_chase_journal.ndjson");
+            std::filesystem::remove(f);
+            std::ofstream out(f);
+            out << R"({"seq":1,"date":"2026-06-20","case_id":"c-x","broker_id":"acme",)"
+                << R"("kind":"replied","outcome":"never","reason":"none","from":"unknown",)"
+                << R"("to":"unknown","provenance":"none","other_id":"","channel":"unknown",)"
+                << R"("answer":"refused","refusal":"exempt"})" << "\n";
+            out << R"({"seq":2,"date":"2026-06-21","case_id":"c-x","broker_id":"acme",)"
+                << R"("kind":"withdrawn","answer":"none","refusal":"none"})" << "\n";
+            out.close();
+
+            int skipped = 0;
+            const Journal j = journal_load(f, nullptr, &skipped);
+            check(j.size() == 2 && skipped == 0, "both lines come back");
+            check(j[0].kind == Kind::Replied && j[0].answer == Answer::Refused &&
+                      j[0].refusal == Refusal::Exempt,
+                  "the reply decodes with its answer and its ground");
+            check(j[1].kind == Kind::Other && j[1].kind_raw == "withdrawn",
+                  "and a kind from a future delr keeps its label rather than "
+                  "flattening to 'other' and losing what it was");
+            std::filesystem::remove(f);
+        }
+    }
+
+    // ── core/Guide -- the app's account of itself ────────────────────────────
+    //
+    // A table of prose is an odd thing to check, and these checks are not
+    // proofreading. They exist because the failure mode is specific and
+    // silent: somebody adds a Topic, wires a widget to it, and the panel
+    // renders blank -- which looks to a user exactly like a broken feature and
+    // to a developer exactly like nothing.
+    //
+    // The last check is the one that matters most, and it is a check on a TYPE
+    // rather than on a value: `guide_for` is data-free BECAUSE its only
+    // parameter is a Topic, so the compiler enforces it and this records that
+    // the enforcement is deliberate.
+    std::printf("\n\ncore/Guide -- what the app says about itself\n");
+    {
+        const std::vector<Topic> all = guide_topics();
+
+        check(all.size() == 11, "every topic is listed");
+
+        {
+            bool titled = true, bodied = true, named = true;
+            for (const Topic t : all) {
+                const Guide g = guide_for(t);
+                if (g.title.empty()) titled = false;
+                if (g.body.size() < 40) bodied = false;
+                if (std::string(topic_name(t)) == "unknown") named = false;
+            }
+            check(titled, "no topic renders a blank heading");
+            check(bodied, "no topic renders a stub for a body");
+            check(named,  "every topic has a stable identifier for the log");
+        }
+
+        {
+            // Copy-paste is the way a table like this rots: a new leaf added by
+            // duplicating its neighbour and half-edited reads plausibly and is
+            // wrong. Distinct titles will not catch every case of it but it
+            // catches the one that actually happens.
+            std::vector<std::string> titles;
+            for (const Topic t : all) titles.push_back(guide_for(t).title);
+            std::sort(titles.begin(), titles.end());
+            const bool distinct =
+                std::adjacent_find(titles.begin(), titles.end()) == titles.end();
+            check(distinct, "no two topics share a heading");
+        }
+
+        {
+            // Steps are a procedure or they are absent. A one-step list is a
+            // sentence wearing a number and belongs in the body.
+            bool sane = true;
+            for (const Topic t : all) {
+                const Guide g = guide_for(t);
+                if (g.steps.size() == 1) sane = false;
+                for (const std::string& s : g.steps) if (s.empty()) sane = false;
+            }
+            check(sane, "a step list is either a real procedure or is empty");
+        }
+
+        {
+            // The four leaves that exist to explain a REFUSAL. Each is a place
+            // where the app deliberately does less than a user expects, and
+            // s18/s19's finding was that an unexplained absence reads as a
+            // broken feature. If one of these loses its caution, the absence
+            // has gone silent again.
+            const Topic refusals[] = {
+                Topic::Roster,   // will not search 544 sites for you
+                Topic::Check,    // a wall never rounds to removed
+                Topic::Teach,    // no fetch button
+                Topic::Reply,    // no paste box
+            };
+            bool spoken = true;
+            for (const Topic t : refusals) if (guide_for(t).caution.empty()) spoken = false;
+            check(spoken, "every deliberate absence still says so out loud");
+        }
+
+        {
+            // The load-bearing one. The panel cannot leak because there is no
+            // parameter through which anything about the user could arrive --
+            // this asserts the signature rather than the output, and it fails
+            // at COMPILE time if the signature ever widens.
+            using DataFree = Guide (*)(Topic);
+            DataFree fn = &guide_for;
+            check(fn != nullptr,
+                  "guide_for takes a topic and nothing else -- no case, no "
+                  "profile, no journal can reach the panel");
+        }
+
+        {
+            // The lifecycle leaf feeds the chart as well as the panel, and the
+            // chart's whole point is the two lanes. Six stages: if somebody
+            // trims one, the drawing and the words stop agreeing.
+            const Guide g = guide_for(Topic::Lifecycle);
+            check(g.steps.size() == 6, "the lifecycle still has its six stages");
+        }
+    }
+
+    // ── core/Notices -- whose work is in this binary ─────────────────────────
+    //
+    // The failure mode these guard is silent and legal rather than cosmetic:
+    // somebody links a library, the build goes green, the window still lists
+    // eight things, and the distribution is out of compliance with a licence
+    // nobody re-read. A check cannot know what was linked -- but it can refuse
+    // to let the SET change without a person looking.
+    std::printf("\n\ncore/Notices -- whose work is in this binary\n");
+    {
+        const std::vector<Notice> all = notices();
+
+        // The tripwire. If this fires, a dependency moved and the question is
+        // not "what number goes here" -- it is whether the new one owes a
+        // notice. Change the number only after adding it.
+        check(all.size() == 8, "the dependency set has not changed unnoticed");
+
+        {
+            bool complete = true;
+            for (const Notice& n : all)
+                if (n.name.empty() || n.license.empty() || n.url.empty() ||
+                    n.note.empty())
+                    complete = false;
+            check(complete, "every entry names itself, its licence and its home");
+        }
+
+        {
+            // The one field the MIT and BSD-style licences actually REQUIRE be
+            // reproduced. An attribution list missing a copyright line is not
+            // a tidiness problem, it is the thing the licence asked for.
+            bool attributed = true;
+            for (const Notice& n : all) if (n.copyright.empty()) attributed = false;
+            check(attributed, "every entry carries the copyright line its licence asks for");
+        }
+
+        {
+            std::vector<std::string> names;
+            for (const Notice& n : all) names.push_back(n.name);
+            std::sort(names.begin(), names.end());
+            check(std::adjacent_find(names.begin(), names.end()) == names.end(),
+                  "no library is listed twice");
+        }
+
+        {
+            // The vendored one is the only entry whose obligation delr
+            // discharges by SHIPPING the notice rather than by the user owning
+            // the library. If it ever stops being marked vendored, the reason
+            // needs to be a real one.
+            int vendored = 0;
+            for (const Notice& n : all) if (n.bond == Bond::Vendored) ++vendored;
+            check(vendored == 1,
+                  "exactly one dependency is carried inside this repository");
+        }
+
+        {
+            const std::string t = notices_text();
+            bool every_name_present = true;
+            for (const Notice& n : all)
+                if (t.find(n.name) == std::string::npos) every_name_present = false;
+            check(every_name_present,
+                  "--notices renders every entry, so the window's content can be "
+                  "read without a display");
+            check(t.find("vendored") != std::string::npos,
+                  "and explains what the bonds mean");
+        }
+
+        check(!vendored_json_version().empty(),
+              "the vendored library reports its own version rather than a "
+              "hardcoded string");
     }
 
     std::printf("\n%d pass / %d fail\n", g_pass, g_fail);

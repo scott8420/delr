@@ -38,6 +38,21 @@ namespace delr::core {
 enum class Status {
     Found,      // you found it; nothing asked yet
     Requested,  // opt-out sent, awaiting effect
+
+    // They answered, and the answer was no.
+    //
+    // NOT terminal, and that is the whole reason it is a status rather than a
+    // way of closing a case. A refusal is often CORRECT -- eighteen of the
+    // registrants in the roster are FCRA-regulated, the deletion right does
+    // not reach a consumer report, and "we will not" is the lawful answer.
+    // Filing again is still permitted (an escalation), checking is still
+    // permitted (they may take it down anyway), and promotion is still
+    // permitted (if our own eyes say gone twice, it is gone whatever they
+    // wrote). What changes is that the CLOCK HAS STOPPED: there is nothing
+    // left to wait for, and a case sitting in a follow-up queue waiting for an
+    // answer that already came is the app failing to read its own mail.
+    Refused,
+
     Removed,    // believed gone -- see Provenance for who says so
     Relisted,   // was removed, came back; terminal (a new case supersedes)
     Abandoned,  // deliberately stopped chasing
@@ -112,6 +127,69 @@ enum class Reason {
     NoListingPage
 };
 
+// ── What they said back ──────────────────────────────────────────────────────
+// The fourth axis, and the first one that is not about a machine at all.
+//
+// `Status` is where the case stands, `Outcome` is what the last fetch saw,
+// `Reason` is why it could not see. All three are about THIS program looking at
+// a page. An answer is about a HUMAN reading their own mail and telling delr
+// what a company wrote to them -- which delr cannot witness, cannot verify, and
+// must therefore record as a claim rather than as an observation. Same standing
+// as `Kind::Filed`: a person said so, dated.
+//
+// Small and closed, and every value is a reply somebody actually gets. The set
+// is not "types of correspondence" -- it is the set of things a reply can do to
+// the clock, which is the only question the app has to answer about one:
+//
+//   Acknowledged -- received; the clock keeps running unchanged
+//   Extended     -- they invoked the extra time the statute allows; the clock
+//                   is longer, and it was a live statutory move rather than a
+//                   brush-off. `Statute::extension_days` has existed since s17
+//                   with nothing able to trigger it.
+//   Verification -- they will not act until you prove who you are. THE CLOCK
+//                   IS NOT THEIRS ANY MORE, IT IS YOURS. This is its own value
+//                   and not a refusal for the reason `core/Statute` gives:
+//                   "we need to verify your identity" reads as a brush-off and
+//                   usually is not one, and an app that renders it red teaches
+//                   a user to give up one step before the finish.
+//   Confirmed    -- they say it is done. NOT a removal: this is exactly the
+//                   claim the whole program exists to distrust, and what it
+//                   earns is a check, not a status.
+//   Refused      -- they say no. Carries a `Refusal` saying on what ground.
+enum class Answer {
+    None,          // nothing has come back
+    Acknowledged,
+    Extended,
+    Verification,
+    Confirmed,
+    Refused
+};
+
+// Why they said no. Split on the same axis every refusal vocabulary in this
+// program is split on -- WHO CAN DO ANYTHING ABOUT IT -- and for the same
+// reason `Reason` names its three walls apart: a single "refused" renders a
+// lawful exemption and a bare stonewall identically, and they are opposite
+// events. One is the system working; the other is the complaint.
+enum class Refusal {
+    None,
+    // The law does not reach this record. FCRA-regulated consumer reporting is
+    // the common case and it is CORRECT -- nothing to escalate, and telling the
+    // user to complain would send them to lose an argument.
+    Exempt,
+    // They say they hold nothing about you. Checkable, and this app is the
+    // thing that checks it: if the page still lists you, that is a refusal
+    // contradicted by its own website.
+    NoRecord,
+    // They say you failed verification. Yours to fix -- send more, or send
+    // differently. Distinct from `Answer::Verification`, which is a request for
+    // proof; this is a rejection of proof already given.
+    Unverified,
+    // Refused, with no ground offered that the user can stand on or answer.
+    // The one that is worth a regulator's attention, and the reason the journal
+    // exists in a form somebody else can read.
+    Denied
+};
+
 // ── What this listing exposes ────────────────────────────────────────────────
 // Observed on YOUR listing, not inherited from the roster's description of what
 // a broker typically holds. The report aggregates on this axis, because "your
@@ -125,6 +203,8 @@ const char* status_name(Status s);      Status     status_from(const std::string
 const char* provenance_name(Provenance p); Provenance provenance_from(const std::string& s);
 const char* outcome_name(Outcome o);    Outcome    outcome_from(const std::string& s);
 const char* reason_name(Reason r);      Reason     reason_from(const std::string& s);
+const char* answer_name(Answer a);      Answer     answer_from(const std::string& s);
+const char* refusal_name(Refusal r);    Refusal    refusal_from(const std::string& s);
 const char* field_name(Field f);        Field      field_from(const std::string& s);
 
 // ── Dates ────────────────────────────────────────────────────────────────────
@@ -228,6 +308,38 @@ Case apply_check(const Case& c, Outcome o, Reason r,
 // Removed, Relisted or Abandoned is not a transition this can express, and
 // silently reopening one would lose the reason it closed.
 Case apply_filed(const Case& c, const std::string& today);
+
+// ── They wrote back ──────────────────────────────────────────────────────────
+// The other half of filing, and the one the app has never had. `apply_filed`
+// records that a request went out; this records that something came back, and
+// like its sibling it records a PERSON'S CLAIM about their own mail rather than
+// anything delr witnessed.
+//
+// What it does NOT do is the interesting part:
+//
+//   - **A confirmation is not a removal.** `Answer::Confirmed` sets provenance
+//     to `BrokerClaim` and leaves `status` at Requested. This is the single
+//     most load-bearing refusal in the module: the entire pitch of this program
+//     is that the broker's own report of success is the thing nobody checks,
+//     and an app that moved the case to Removed on their say-so would be the
+//     product it was built to replace. What a confirmation earns is a LOOK --
+//     `next_check` is set to `today`, so the claim lands the case in
+//     `caseload_due` immediately. The broker's word is not believed; it is
+//     scheduled.
+//
+//   - **It never overwrites `SelfVerified`.** Our own clean fetch outranks
+//     anything anyone writes in a letter, the same way `apply_promotion`
+//     overwrites a claim with SelfVerified and not the other way round.
+//
+//   - **It touches no outcome and no reason.** A letter is not a look at a
+//     page, exactly as a filing is not. Same axis discipline as `apply_check`
+//     refusing to touch `status`.
+//
+// Only a case that has actually been asked can be answered: anything not at
+// Requested or Refused comes back untouched. A reply to a request that never
+// went out is not a transition this can express, and inventing a `requested`
+// date to make one fit would forge the anchor a statutory deadline runs from.
+Case apply_replied(const Case& c, Answer a, Refusal r, const std::string& today);
 
 // ── Believing a record is gone ───────────────────────────────────────────────
 // `apply_check` records what a fetch SAW and deliberately stops there. This is

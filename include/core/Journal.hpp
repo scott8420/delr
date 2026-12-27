@@ -117,6 +117,20 @@ enum class Kind {
     // weaker fact than a `Checked` and the file is honest about the
     // difference by keeping them apart.
     Filed,
+    // Something came back. Carries an `Answer`, and a `Refusal` when the
+    // answer was no.
+    //
+    // The sibling of `Filed` and weaker in exactly the same way: delr does not
+    // read the user's mail, so it cannot witness a reply any more than it can
+    // witness a send. This row records that A PERSON SAID a company wrote to
+    // them, dated at the moment they said it.
+    //
+    // It is a journal row and not a case field because a correspondence is a
+    // SEQUENCE -- acknowledged in March, extended in April, refused in June --
+    // and the whole argument for this table is that a snapshot holding only
+    // the latest one cannot show a broker running out the clock. The case
+    // keeps what the last reply CHANGED; the file keeps what was said.
+    Replied,
     Other     // written by a newer delr; label preserved in `kind_raw`
 };
 
@@ -171,6 +185,14 @@ struct Entry {
     // column does not get to overrule what happened.
     Method channel = Method::Unknown;
 
+    // Replied: what came back, and on what ground when it was a no. Two fields
+    // rather than one flattened enum, mirroring `outcome`/`reason` above -- WHAT
+    // happened and WHY are separate axes here for the same reason they are
+    // separate there, and the validator guards the same pairing (a refusal
+    // carries a ground; nothing else does).
+    Answer  answer  = Answer::None;
+    Refusal refusal = Refusal::None;
+
     // The successor's id on a relist. The one place an entry points at another
     // case, and it is here rather than in a second entry because a relist is
     // ONE event about two rows -- the same reason `caseload_record_return`
@@ -215,6 +237,15 @@ Entry entry_changed(const Case& k, Status from, Status to,
 // folder is bad at proving to a third party.
 Entry entry_filed(const Case& k, Method channel, const std::string& today);
 
+// Something came back. Takes the answer LOOSE rather than reading it off the
+// case, which is the one builder here that breaks that rule and does so
+// deliberately: `apply_replied` throws most of a reply away on purpose -- an
+// acknowledgement and an extension leave the case byte-identical -- so reading
+// the answer back off the case would record `Acknowledged` and `Extended` as
+// the same event, which is precisely the distinction a broker running out the
+// clock is exploiting. The case keeps what changed; this keeps what was said.
+Entry entry_replied(const Case& k, Answer a, Refusal r, const std::string& today);
+
 // Safe log identifier -- "entry:<seq>/<kind>@<case_id>". No dates, no
 // transition, no broker. Anything that logs an entry logs THIS.
 std::string log_ref(const Entry& e);
@@ -248,6 +279,30 @@ std::string journal_filed_on(const Journal& j, const std::string& case_id);
 // rather than everything: a malformed filter that silently means "no filter"
 // is how a report ends up claiming a decade of activity happened last week.
 std::vector<const Entry*> journal_since(const Journal& j, const std::string& iso);
+
+// The last thing a broker said about this case, or null. `journal_last` with
+// the kind already chosen, because every caller wants this one and the reply
+// that matters is always the most recent -- a June refusal supersedes a March
+// acknowledgement, and nothing about the older row un-says the newer one.
+const Entry* journal_last_reply(const Journal& j, const std::string& case_id);
+
+// True when this broker has claimed the statutory extension at any point.
+// STICKY, and scanned over the whole history rather than read off the last
+// reply: an extension claimed in April is still in force when they acknowledge
+// again in May, and a deadline that quietly reverted to the short one because
+// a later letter arrived would have the app calling a business overdue on a
+// clock it was entitled to lengthen. Fail closed applies to their rights too.
+bool journal_extension_claimed(const Journal& j, const std::string& case_id);
+
+// The first Checked entry strictly after `iso` whose outcome was `o`, or null.
+//
+// Exists for one question and it is the one this program was built to ask:
+// after a broker SAID the record was gone, did we go and look, and was it
+// still there. A wall does not count and cannot -- `Indeterminate` is the app
+// failing to see, and a company does not get called a liar because a CDN
+// refused our exit address.
+const Entry* journal_checked_after(const Journal& j, const std::string& case_id,
+                                   const std::string& iso, Outcome o);
 
 // ── The payoff query ─────────────────────────────────────────────────────────
 // The date the CURRENT unbroken run of walls began, or empty if the last thing
@@ -301,6 +356,8 @@ Tally journal_tally(const Journal& j, const std::string& case_id = "");
 //   - Declined carries a reason
 //   - Changed carries a real transition (from != to)
 //   - Filed carries a channel, and carries no outcome
+//   - Replied carries an answer, carries no outcome, and carries a refusal
+//     ground if and only if the answer was a refusal
 //   - Other carries its raw label, or the entry is unrecoverable
 std::vector<std::string> journal_validate(const Journal& j);
 

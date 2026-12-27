@@ -102,6 +102,28 @@ std::string profile_file();
 // one whose loss would be unrecoverable.
 std::string journal_file();
 
+// ── authored (s18) ──────────────────────────────────────────────────────────
+
+// `DELR_RULES_LOCAL` wins outright, else `rules.local.json` inside `state_dir`.
+//
+// A THIRD category, and worth naming rather than filing under one of the two
+// above and hoping. Page rules the user teaches are not assets: the app writes
+// them, and an asset on a packaged install is under /usr and not writable at
+// all. Nor are they state in the sense the other four files are — a rule is
+// about a broker's markup, not about a person, and `teach_marker_problem`
+// refuses any phrase carrying the user's own terms precisely so that stays
+// true.
+//
+// So: AUTHORED. Written by the app, not about the person, and shareable ON
+// PURPOSE — a rule is the one artefact here somebody might reasonably send
+// upstream. It lives under `state_dir` because that is the writable place that
+// is not the source tree, and it is not there because it is secret. That
+// distinction is load-bearing for what comes later: "export this rule" is a
+// legitimate feature and "export your caseload" never will be.
+//
+// It is read ALONGSIDE `rules_file()`, not instead of it — see `rules_merge`.
+std::string rules_local_file();
+
 // Creates `state_dir` if absent and forces mode 0700 whether it created it or
 // not. Enforced on every run rather than only at creation, because a directory
 // that got made with the wrong mode once stays wrong forever otherwise, and

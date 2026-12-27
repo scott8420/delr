@@ -22,6 +22,7 @@ const char* status_name(Status s) {
     switch (s) {
         case Status::Found:     return "found";
         case Status::Requested: return "requested";
+        case Status::Refused:   return "refused";
         case Status::Removed:   return "removed";
         case Status::Relisted:  return "relisted";
         case Status::Abandoned: return "abandoned";
@@ -33,6 +34,7 @@ const char* status_name(Status s) {
 Status status_from(const std::string& s) {
     if (s == "found")     return Status::Found;
     if (s == "requested") return Status::Requested;
+    if (s == "refused")   return Status::Refused;
     if (s == "removed")   return Status::Removed;
     if (s == "relisted")  return Status::Relisted;
     if (s == "abandoned") return Status::Abandoned;
@@ -106,6 +108,46 @@ Reason reason_from(const std::string& s) {
     if (s == "client-blocked")  return Reason::ClientBlocked;
     if (s == "no-listing-page") return Reason::NoListingPage;
     return Reason::None;
+}
+
+const char* answer_name(Answer a) {
+    switch (a) {
+        case Answer::None:         return "none";
+        case Answer::Acknowledged: return "acknowledged";
+        case Answer::Extended:     return "extended";
+        case Answer::Verification: return "verification";
+        case Answer::Confirmed:    return "confirmed";
+        case Answer::Refused:      return "refused";
+    }
+    return "none";
+}
+
+Answer answer_from(const std::string& s) {
+    if (s == "acknowledged") return Answer::Acknowledged;
+    if (s == "extended")     return Answer::Extended;
+    if (s == "verification") return Answer::Verification;
+    if (s == "confirmed")    return Answer::Confirmed;
+    if (s == "refused")      return Answer::Refused;
+    return Answer::None;
+}
+
+const char* refusal_name(Refusal r) {
+    switch (r) {
+        case Refusal::None:       return "none";
+        case Refusal::Exempt:     return "exempt";
+        case Refusal::NoRecord:   return "no-record";
+        case Refusal::Unverified: return "unverified";
+        case Refusal::Denied:     return "denied";
+    }
+    return "none";
+}
+
+Refusal refusal_from(const std::string& s) {
+    if (s == "exempt")     return Refusal::Exempt;
+    if (s == "no-record")  return Refusal::NoRecord;
+    if (s == "unverified") return Refusal::Unverified;
+    if (s == "denied")     return Refusal::Denied;
+    return Refusal::None;
 }
 
 const char* field_name(Field f) {
@@ -332,6 +374,56 @@ Case apply_filed(const Case& c, const std::string& today) {
     return out;
 }
 
+Case apply_replied(const Case& c, Answer a, Refusal r, const std::string& today) {
+    // Only a case that was asked can be answered. Found has never been filed
+    // against; the three terminal states closed for reasons a letter does not
+    // reopen. Silently accepting either would leave a `requested`-less case
+    // claiming an answer, which is a deadline anchored to nothing.
+    if (c.status != Status::Requested && c.status != Status::Refused) return c;
+    if (a == Answer::None) return c;
+
+    Case out = c;
+
+    switch (a) {
+        case Answer::Refused:
+            out.status = Status::Refused;
+            break;
+
+        case Answer::Confirmed:
+            // Back to Requested even from Refused: they changed their mind, and
+            // what is now outstanding is our verification rather than theirs.
+            out.status = Status::Requested;
+            // The claim, recorded as a claim. Never over the top of our own
+            // eyes -- see the header.
+            if (out.provenance == Provenance::None)
+                out.provenance = Provenance::BrokerClaim;
+            // And the only thing a claim actually earns. Due today, so it
+            // surfaces in `caseload_due` on the next repaint without anybody
+            // having to remember to go and look.
+            if (date_valid(today)) out.next_check = today;
+            break;
+
+        case Answer::Acknowledged:
+        case Answer::Extended:
+        case Answer::Verification:
+            // None of the three is an answer, only news about when one is
+            // coming or about whose move it is. The case stands where it stood;
+            // what changed is what `core/Chase` will say about the clock, and
+            // that is derived from the journal rather than stored here.
+            out.status = Status::Requested;
+            break;
+
+        case Answer::None:
+            break;
+    }
+
+    // Deliberately untouched: outcome, reason, last_verified, clean_absences.
+    // A letter is not a look at a page. The one exception above is `next_check`,
+    // which schedules a look rather than substituting for one.
+    (void)r;   // the ground for a refusal is history, not state -- see Journal
+    return out;
+}
+
 Promotion promotion_for(const Case& c, const PromotionRule& r) {
     // Terminal. A relisted case has a successor carrying the story now, and an
     // abandoned one is a decision we already made.
@@ -453,6 +545,11 @@ std::vector<std::string> caseload_validate(const Caseload& c) {
             problems.push_back(ref + ": self-verified without a last_verified date");
         if (k.status == Status::Requested && k.requested.empty())
             problems.push_back(ref + ": requested without a requested date");
+        // You cannot be refused something you never asked for. Same invariant
+        // as the line above and for the same reason: a refusal is measured from
+        // a filing, and a filing with no date is not one.
+        if (k.status == Status::Refused && k.requested.empty())
+            problems.push_back(ref + ": refused without a requested date");
 
         if (k.consecutive_failures < 0)
             problems.push_back(ref + ": negative consecutive_failures");

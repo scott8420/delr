@@ -2,6 +2,7 @@
 #include "Paths.hpp"
 #include "importer.hpp"
 #include "netcheck.hpp"
+#include "core/Notices.hpp"
 #include "selftest.hpp"
 
 #include <cstdio>
@@ -17,6 +18,17 @@ int main(int argc, char** argv) {
     // effect of being run.
     for (int i = 1; i < argc; ++i)
         if (std::strcmp(argv[i], "--selftest") == 0) return delr::selftest::run();
+
+    // Third-party notices, before the state directory too, and for a related
+    // reason: somebody auditing what is in this binary should not have to let
+    // it write a file to find out. It is also the only channel by which the
+    // About window's content can be READ without a display -- which matters,
+    // because a licence notice nobody can check is the same as no notice.
+    for (int i = 1; i < argc; ++i)
+        if (std::strcmp(argv[i], "--notices") == 0) {
+            std::fputs(delr::core::notices_text().c_str(), stdout);
+            return 0;
+        }
 
     // Before ANY file is read, by any mode. The migration has to precede the
     // first load or the app starts with an empty policy and asks the user to

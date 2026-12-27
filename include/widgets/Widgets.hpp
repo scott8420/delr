@@ -7,14 +7,17 @@
 #include <gtkmm/dropdown.h>
 #include <gtkmm/entry.h>
 #include <gtkmm/flowbox.h>
+#include <gtkmm/image.h>
 #include <gtkmm/label.h>
 #include <gtkmm/listbox.h>
 #include <gtkmm/menubutton.h>
+#include <gtkmm/paned.h>
 #include <gtkmm/scrolledwindow.h>
 #include <gtkmm/separator.h>
 #include <gtkmm/stack.h>
 #include <gtkmm/stacksidebar.h>
 #include <gtkmm/textview.h>
+#include <gtkmm/togglebutton.h>
 
 // Widen on demand, not for symmetry (CANON).
 namespace delr::widgets {
@@ -25,6 +28,10 @@ using CheckButton    = Named<Gtk::CheckButton>;
 using DropDown       = Named<Gtk::DropDown>;
 using Entry          = Named<Gtk::Entry>;
 using FlowBox        = Named<Gtk::FlowBox>;
+// The app mark, resolved out of the compiled-in gresource bundle. Widened on
+// demand like everything else -- the About window is the first surface here
+// with a picture on it.
+using Image          = Named<Gtk::Image>;
 using Label          = Named<Gtk::Label>;
 
 // A label that REPORTS rather than explains -- a verdict, a status line, a
@@ -65,6 +72,11 @@ private:
 };
 using ListBox        = Named<Gtk::ListBox>;
 using MenuButton     = Named<Gtk::MenuButton>;
+// The panel split. A Paned rather than a Box because s20's panel has to be
+// draggable to nothing: at the 900x600 default, sidebar + stack + a fixed
+// 300px panel leaves the cases list too narrow to read, and a helpful region
+// the user cannot get rid of is a worse defect than the column it replaced.
+using Paned          = Named<Gtk::Paned>;
 using ScrolledWindow = Named<Gtk::ScrolledWindow>;
 using Separator      = Named<Gtk::Separator>;
 using Stack          = Named<Gtk::Stack>;
@@ -72,5 +84,9 @@ using StackSidebar   = Named<Gtk::StackSidebar>;
 // The profile is five lists of strings the user types one per line, and a
 // multi-line box is what that IS. Widened on demand, like everything above it.
 using TextView       = Named<Gtk::TextView>;
+// Shows whether the panel is up. A toggle and not a button because the state
+// is the answer -- the titlebar should say whether help is showing without
+// the user having to look at the right-hand side of the window to find out.
+using ToggleButton   = Named<Gtk::ToggleButton>;
 
 }  // namespace delr::widgets

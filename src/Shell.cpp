@@ -2,6 +2,7 @@
 // Everything else lives in Shell_{zones,bindings,handlers}.cpp; the header is
 // the index (CANON).
 #include "Shell.hpp"
+#include "AboutWindow.hpp"
 #include "Log.hpp"
 
 namespace delr {
@@ -9,8 +10,10 @@ namespace delr {
 Shell::Shell()
     : m_add_button("shell.add", "Add case"),
       m_menu_button("shell.menu"),
+      m_panel_toggle("shell.panel.toggle"),
       m_body("shell.body", Gtk::Orientation::HORIZONTAL),
       m_sidebar("shell.sidebar"),
+      m_split("shell.split", Gtk::Orientation::HORIZONTAL),
       m_stack("shell.pages"),
       m_roster_page("shell.roster", Gtk::Orientation::VERTICAL),
       m_roster_lede("shell.roster.lede"),
@@ -24,9 +27,12 @@ Shell::Shell()
       m_cases_status("shell.cases.status"),
       m_cases_exposure("shell.cases.exposure"),
       m_cases_maintenance("shell.cases.maintenance"),
+      m_cases_chase("shell.cases.chase"),
       m_check_row("shell.cases.check", Gtk::Orientation::HORIZONTAL, 8),
       m_check_button("shell.cases.check.button"),
+      m_teach_button("shell.cases.teach.button"),
       m_compose_button("shell.cases.compose.button"),
+      m_reply_button("shell.cases.reply.button"),
       m_check_state("shell.cases.check.state"),
       m_cases_scroll("shell.cases.scroll"),
       m_cases_list("shell.cases.list"),
@@ -61,6 +67,9 @@ Shell::Shell()
 Shell::~Shell() {
     m_add_dialog.set_visible(false);
     m_egress_dialog.set_visible(false);
+    // And this one, before anything it holds goes away: hiding is what clears
+    // the two broker pages it may still be carrying.
+    m_teach_dialog.set_visible(false);
     // A check may still be in flight. Joining is not politeness: the worker
     // writes into members of this object, and letting it outlive the window
     // is a write into freed memory. It cannot be cancelled -- it is two round

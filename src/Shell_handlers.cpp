@@ -1,5 +1,6 @@
 // Handlers -- slot bodies. What a user action actually does.
 #include "Shell.hpp"
+#include "AboutWindow.hpp"
 #include "Registry.hpp"
 #include "Log.hpp"
 #include "netcheck.hpp"
@@ -7,6 +8,7 @@
 #include <glibmm/miscutils.h>
 #include <glibmm/datetime.h>
 #include <gtkmm/label.h>
+#include <pangomm/layout.h>
 #include "Paths.hpp"
 
 #include <algorithm>
@@ -15,6 +17,66 @@
 #include <vector>
 
 namespace delr {
+
+namespace {
+
+// Set a derived line's text AND its visibility, together, always.
+//
+// s20, from Scott's first screenshot with the panel up: the cases page had a
+// band of dead space above the buttons. The cause was four call sites doing
+// `set_text("")` on a line with nothing to say -- and an EMPTY LABEL IS NOT AN
+// ABSENT ONE. It still claims a line box and still claims its margins, so a
+// page with two quiet lines silently grew ~50px of nothing between the facts
+// and the acts.
+//
+// That was survivable while the page was the whole window. It stopped being
+// survivable the moment the panel took a third of the width, which is the
+// general shape of this session: the split did not CREATE these defects, it
+// removed the slack that was hiding them.
+//
+// A helper rather than a rule, for the reason `Named<W>` and `Reported` exist:
+// four sites that must each remember to hide is four chances to forget, and
+// the one that gets forgotten is the one nobody looks at. Here there is
+// nothing to remember -- an empty string is an invisible label by
+// construction.
+void say(widgets::Label& l, const std::string& text) {
+    l.set_text(text);
+    l.set_visible(!text.empty());
+}
+
+// A row in a list, wrapping rather than clipped.
+//
+// Same screenshot: the Spokeo row read `...indeterminate (no-tunnel) on
+// 2026-08-24 [1 failed` and then stopped at the panel's edge. A bare
+// `Gtk::Label` requests its natural width and lets the viewport cut whatever
+// does not fit.
+//
+// WRAP AND NOT ELLIPSIZE, and that is the one real judgement in this repair.
+// Ellipsizing is tidier and it would have hidden exactly the wrong thing: the
+// tail of that row is the REASON a check came back unreadable and the count of
+// failures behind it. This program's whole argument is that `Indeterminate`
+// never rounds to `NotFound` and that provenance is a field rather than a
+// footnote -- a list that silently drops the end of a verdict to look neat is
+// that same rounding, done with pixels instead of logic.
+//
+// A two-line row is not a defect. A quietly truncated verdict is.
+Gtk::Label* row_label(const std::string& text) {
+    auto* row = Gtk::make_managed<Gtk::Label>(text);
+    row->set_xalign(0.0f);
+    row->set_margin(6);
+    row->set_wrap(true);
+    // Break between words, not mid-word: a broker name split across two lines
+    // is unsearchable and reads as corruption.
+    row->set_wrap_mode(Pango::WrapMode::WORD_CHAR);
+    // Without this the label's natural width still drives the viewport and the
+    // wrap never engages -- the row simply becomes as wide as its longest line
+    // wants to be, and the clipping comes back.
+    row->set_max_width_chars(1);
+    row->set_hexpand(true);
+    return row;
+}
+
+}  // namespace
 
 // Path resolution moved to `paths` in s12; these three stay as members so
 // every call site in the Shell reads the same as it did, and so the core still
@@ -47,12 +109,10 @@ void Shell::on_reload_roster() {
     // Repaint the list.
     while (auto* row = m_roster_list.get_row_at_index(0)) m_roster_list.remove(*row);
     for (const auto& b : m_roster) {
-        auto* row = Gtk::make_managed<Gtk::Label>(
+        auto* row = row_label(
             b.name + "   [" + core::method_name(b.method) + "]" +
             (b.requires_id ? "  (photo ID)" : "") +
             (b.ca_registered ? "  (CA registered)" : ""));
-        row->set_xalign(0.0f);
-        row->set_margin(6);
         m_roster_list.append(*row);
     }
 
@@ -89,16 +149,28 @@ std::string Shell::cases_file() const { return paths::cases_file(); }
 // Table three's path. An asset like the roster, and its own file because it
 // rots on a designer's schedule rather than a company's.
 std::string Shell::rules_file() const { return paths::rules_file(); }
+// The authored half. Neither asset nor state -- see `paths::rules_local_file`.
+std::string Shell::rules_local_file() const { return paths::rules_local_file(); }
 
+// ── Two files, one table (s18) ───────────────────────────────────────────────
+// The shipped rules and the ones the user taught, merged, with the taught ones
+// winning per broker. That ordering is the whole point: a shipped rule that
+// rotted is exactly the thing somebody sits down to re-teach, and an update
+// that later ships a fix must not silently discard the answer they worked out
+// themselves. Deleting their copy is how they go back.
 void Shell::on_reload_rules() {
-    const std::string file = rules_file();
-    std::string err;
-    m_rules = core::rules_load(file, &err);
+    std::string err, local_err;
+    const core::PageRules shipped = core::rules_load(rules_file(), &err);
+    m_rules_local = core::rules_load(rules_local_file(), &local_err);
+    m_rules = core::rules_merge(shipped, m_rules_local);
 
     auto lg = log::get(log::Area::Cases);
     if (lg) {
-        if (!err.empty()) lg->error("page rules parse failed: {}", err);
-        else              lg->info("page rules loaded: {} rule(s)", m_rules.size());
+        if (!err.empty())       lg->error("page rules parse failed: {}", err);
+        if (!local_err.empty()) lg->error("authored rules parse failed: {}", local_err);
+        if (err.empty() && local_err.empty())
+            lg->info("page rules loaded: {} shipped + {} authored = {}",
+                     shipped.size(), m_rules_local.size(), m_rules.size());
     }
 
     // Validated AGAINST THE ROSTER, which is the whole reason this reload runs
@@ -194,9 +266,7 @@ void Shell::on_reload_cases() {
 
     while (auto* row = m_cases_list.get_row_at_index(0)) m_cases_list.remove(*row);
     for (const auto& k : m_caseload) {
-        auto* row = Gtk::make_managed<Gtk::Label>(case_row_text(k));
-        row->set_xalign(0.0f);
-        row->set_margin(6);
+        auto* row = row_label(case_row_text(k));
         m_cases_list.append(*row);
     }
 
@@ -212,11 +282,14 @@ void Shell::on_reload_cases() {
     // Both buttons act on the selection, and the reload may have just restored
     // one -- or failed to, if the case it remembered is gone.
     refresh_compose_button();
+    refresh_teach_button();
+    refresh_reply_button();
 
     if (!err.empty()) {
         m_cases_status.set_text("Caseload failed to parse: " + err);
-        m_cases_exposure.set_text("");
-        m_cases_maintenance.set_text("");
+        say(m_cases_exposure, "");
+        say(m_cases_maintenance, "");
+        say(m_cases_chase, "");
         return;
     }
 
@@ -225,8 +298,9 @@ void Shell::on_reload_cases() {
         // an empty caseload is the correct first-run condition and not an error
         // to apologise for.
         m_cases_status.set_text("No cases yet.");
-        m_cases_maintenance.set_text("");
-        m_cases_exposure.set_text(
+        say(m_cases_maintenance, "");
+        say(m_cases_chase, "");
+        say(m_cases_exposure, 
             "Find your own listing in your own browser, then add its URL with + "
             "in the title bar (Ctrl+N). delr does not search brokers for you -- "
             "querying them with your name is a signal to them, not an "
@@ -255,7 +329,7 @@ void Shell::on_reload_cases() {
     // The roll-up: what of yours is exposed, and on how many live listings.
     const auto by = core::exposure_by_field(m_caseload, false);
     if (by.empty()) {
-        m_cases_exposure.set_text("No exposed fields recorded on live cases.");
+        say(m_cases_exposure, "No exposed fields recorded on live cases.");
     } else {
         std::string line = "Exposed:";
         for (std::size_t i = 0; i < by.size(); ++i) {
@@ -263,7 +337,7 @@ void Shell::on_reload_cases() {
             line += std::string(core::field_name(by[i].field)) + " x" +
                     std::to_string(by[i].count);
         }
-        m_cases_exposure.set_text(line);
+        say(m_cases_exposure, line);
     }
 
     // ── The maintenance queue ────────────────────────────────────────────────
@@ -291,7 +365,7 @@ void Shell::on_reload_cases() {
 
     const auto stuck = core::caseload_unverifiable(m_caseload);
     if (stuck.empty()) {
-        m_cases_maintenance.set_text(maintenance);
+        say(m_cases_maintenance, maintenance);
     } else {
         std::vector<std::string> who;
         for (const core::Case* k : stuck) {
@@ -307,8 +381,103 @@ void Shell::on_reload_cases() {
             ". That is a page rule missing or out of date, not an answer about "
             "the listing: those checks count as unverified and never as gone.";
         if (!maintenance.empty()) line = maintenance + "\n" + line;
-        m_cases_maintenance.set_text(line);
+        say(m_cases_maintenance, line);
     }
+
+    paint_chase_line(now);
+}
+
+// ── The follow-up queue ──────────────────────────────────────────────────────
+// Everything here is DERIVED and nothing is stored -- see `core/Chase`. It is
+// recomputed on every repaint because the answer is about a day, and a case
+// that was waiting yesterday is overdue today with nobody having touched it.
+//
+// The journal is re-read rather than held as a member. It is the one state file
+// that grows and the one another process can be appending to (a `--run-due`
+// timer at 3am), so a cached copy is a copy that can be behind the file it is
+// about. One pass over a small append-only file is the cheap half of any read
+// that follows.
+void Shell::paint_chase_line(const std::string& now) {
+    const core::Journal j = core::journal_load(journal_file());
+    // The row that applies to this user, read at paint time and not held: the
+    // You page can be edited while the app is up, and a deadline should stand
+    // on the residency they have now. Null is legitimate and common.
+    const core::Statute* law = core::statute_for(m_statutes, m_profile.residency);
+
+    const auto rows  = core::chase_all(m_caseload, j, law, now);
+    const auto tally = core::chase_tally(rows);
+    const auto queue = core::chase_queue(m_caseload, j, law, now);
+
+    if (queue.empty()) {
+        // Not silence. A user who has filed and is waiting should be able to
+        // see that the app is counting, and one who has filed into a
+        // jurisdiction with no law should find that out here rather than in
+        // three months.
+        std::string line;
+        if (tally.waiting > 0)
+            line = std::to_string(tally.waiting) +
+                   " request(s) inside their deadline.";
+        if (tally.answered > 0)
+            line += (line.empty() ? "" : "  ") + std::to_string(tally.answered) +
+                    " said they have removed the record -- delr has not looked "
+                    "yet, and that check is due today.";
+        if (tally.untimed > 0)
+            line += (line.empty() ? "" : "\n") + std::to_string(tally.untimed) +
+                    " request(s) have no deadline: delr has no statute for your "
+                    "residency, so there is nothing for them to be late for. "
+                    "That is a gap in delr's table, not a fact about your rights.";
+        say(m_cases_chase, line);
+        return;
+    }
+
+    // Worst first, and named by BROKER rather than by case id, for the reason
+    // the maintenance line is: the next act is a letter to a company, and a
+    // list of slugs tells the user nothing they can do.
+    std::string line;
+    const auto who = [this](const core::Case* k) {
+        const auto* b = core::roster_find(m_roster, k->broker_id);
+        return b ? b->name : k->broker_id;
+    };
+
+    if (tally.contradicted > 0) {
+        // The sentence this program was built to print, and it leads. Burying
+        // it under a stack of routine overdue rows would hide the one event
+        // that is evidence of bad faith rather than of slowness.
+        line = std::to_string(tally.contradicted) +
+               " said they removed your record and the page still lists you:";
+        for (const auto& r : queue) {
+            if (r.chase.standing != core::Standing::Contradicted) continue;
+            line += "  " + who(r.c) + " (said " + r.chase.answered_on +
+                    ", seen " + r.chase.contradicted_on + ")";
+        }
+    }
+
+    if (tally.overdue > 0) {
+        if (!line.empty()) line += "\n";
+        line += std::to_string(tally.overdue) + " past their deadline:";
+        for (const auto& r : queue) {
+            if (r.chase.standing != core::Standing::Overdue) continue;
+            line += "  " + who(r.c) + " (" + std::to_string(-r.chase.days_left) +
+                    " days over)";
+        }
+    }
+
+    if (tally.stalled > 0) {
+        if (!line.empty()) line += "\n";
+        line += std::to_string(tally.stalled) +
+                " waiting on YOU to prove who you are -- not a refusal, and "
+                "nothing moves until you answer.";
+    }
+
+    if (tally.refused > 0) {
+        if (!line.empty()) line += "\n";
+        line += std::to_string(tally.refused) +
+                " said no. Some of those answers are correct -- a consumer "
+                "report is outside the deletion right -- and delr keeps "
+                "checking the page either way.";
+    }
+
+    say(m_cases_chase, line);
 }
 
 // A row was picked, or unpicked. What hangs off it is whether the two buttons
@@ -317,6 +486,8 @@ void Shell::on_reload_cases() {
 void Shell::on_case_selected() {
     refresh_check_button();
     refresh_compose_button();
+    refresh_teach_button();
+    refresh_reply_button();
 }
 
 // ── Intake ───────────────────────────────────────────────────────────────────
@@ -409,6 +580,91 @@ void Shell::on_reload_statutes() {
     }
     for (const auto& p : core::statutes_validate(m_statutes))
         if (lg) lg->warn("statutes: {}", p);
+}
+
+// ── Teaching ─────────────────────────────────────────────────────────────────
+// The maintenance queue stops being a list of complaints and becomes a list of
+// things a person can do something about. `caseload_unverifiable()` has printed
+// "these listings could be fetched and not read" since s13, and until this
+// button the only answer to it was a terminal.
+
+void Shell::refresh_teach_button() {
+    const bool selected = m_cases_list.get_selected_row() != nullptr;
+    if (m_teach_action) m_teach_action->set_enabled(selected);
+
+    // Gated like `Compose request` and NOT like `Check now`: teaching opens no
+    // socket. The whole point of the window is that the page arrives on the
+    // clipboard, which is also why it is the one thing a user can still do for
+    // a broker that walls the tunnel outright.
+    m_teach_button.set_tooltip_text(
+        selected ? "Show delr what this broker's page says when a listing is "
+                   "there, and when it is gone."
+                 : "Pick a case below first.");
+}
+
+void Shell::on_teach() {
+    auto* row = m_cases_list.get_selected_row();
+    if (!row) return;
+    const int i = row->get_index();
+    if (i < 0 || static_cast<std::size_t>(i) >= m_caseload.size()) return;
+
+    // The broker comes from the selected case, and the dropdown lets it be
+    // changed -- this window is also the way to teach a broker no case has
+    // pointed at yet.
+    //
+    // The MERGED table goes in, so re-teaching starts from whatever rule is
+    // actually in force rather than from the shipped one it may already have
+    // replaced. The needles go in because they are what `teach_marker_problem`
+    // refuses against; they are PII and they live in that window only while it
+    // is open.
+    m_teach_dialog.open(*this, m_roster, m_rules,
+                        m_caseload[static_cast<std::size_t>(i)].broker_id,
+                        core::needles_for(m_profile), today());
+}
+
+void Shell::on_rule_taught(core::PageRule p) {
+    auto lg = log::get(log::Area::Cases);
+
+    // Written to the AUTHORED file only. Saving the merged table here would
+    // copy every shipped rule into the user's own file and freeze it there --
+    // the next update would ship a fix that never took effect, and nobody
+    // would be able to see why.
+    core::rules_upsert(m_rules_local, p);
+
+    std::string err;
+    if (!paths::ensure_state_dir(&err)) {
+        if (lg) lg->error("teach: no state directory: {}", err);
+        m_check_state.set_text(
+            "That rule could NOT be saved: " + err +
+            "  It is still in effect for this run only.");
+        m_rules = core::rules_merge(core::rules_load(rules_file()), m_rules_local);
+        return;
+    }
+
+    if (!core::rules_save(rules_local_file(), m_rules_local)) {
+        if (lg) lg->error("teach: save failed");
+        m_check_state.set_text(
+            "That rule could NOT be saved -- see the log. It is still in effect "
+            "for this run only.");
+        m_rules = core::rules_merge(core::rules_load(rules_file()), m_rules_local);
+        return;
+    }
+
+    if (lg) lg->info("teach: rule for {} saved ({} authored rule(s))",
+                     p.broker_id, m_rules_local.size());
+
+    // Re-read from disk rather than trusting the copy in hand, as the intake
+    // and check paths do: the reload proves the write round-tripped, so what
+    // the next check runs and what is in the file agree by construction.
+    on_reload_rules();
+
+    const core::Broker* b = core::roster_find(m_roster, p.broker_id);
+    const std::string who = b ? b->name : p.broker_id;
+    m_check_state.set_text(
+        who + ": rule saved. Checks against this broker can now read the page "
+              "-- run one to see what it says." +
+        (core::rules_find(m_rules, p.broker_id) ? ""
+             : "  (It did not come back out of the file, though -- see the log.)"));
 }
 
 // ── Filing ───────────────────────────────────────────────────────────────────
@@ -523,6 +779,136 @@ void Shell::on_request_filed(std::string case_id, core::Method channel) {
              : m_caseload[at].broker_id) +
         " by " + core::method_name(channel) + " on " + today() + "." + due +
         (kept ? "" : "  (The history could not be written — see the log.)"));
+}
+
+// ── The other end of the letter ──────────────────────────────────────────────
+
+void Shell::on_reply() {
+    auto* row = m_cases_list.get_selected_row();
+    if (!row) return;
+    const int i = row->get_index();
+    if (i < 0 || static_cast<std::size_t>(i) >= m_caseload.size()) return;
+    const core::Case& k = m_caseload[static_cast<std::size_t>(i)];
+
+    // The broker is for the window's own sentences only -- unlike Compose,
+    // nothing here is addressed to them -- so a missing roster row is not
+    // fatal. An empty Broker prints the id, which is worse than a name and
+    // better than refusing to record a reply that actually arrived.
+    const core::Broker* b = core::roster_find(m_roster, k.broker_id);
+    core::Broker fallback;
+    fallback.id = k.broker_id;
+
+    const core::Statute* law = core::statute_for(m_statutes, m_profile.residency);
+    m_reply_dialog.open(*this, b ? *b : fallback, k, law, today());
+}
+
+// They wrote back. delr cannot read the user's mail and cannot witness a
+// reply, so what goes on the record is exactly that: a person's claim, dated,
+// with what was said and on what ground. Same standing as `on_request_filed`,
+// same shape, and deliberately so -- the two halves of a correspondence should
+// not be recorded by two different kinds of act.
+void Shell::on_reply_recorded(std::string case_id, core::Answer a,
+                              core::Refusal r) {
+    auto lg = log::get(log::Area::Cases);
+
+    // By id, not by the index the dialog was opened from. Same reasoning as
+    // `on_request_filed` and `on_check_done`.
+    std::size_t at = m_caseload.size();
+    for (std::size_t i = 0; i < m_caseload.size(); ++i)
+        if (m_caseload[i].id == case_id) { at = i; break; }
+    if (at == m_caseload.size()) {
+        m_check_state.set_text(
+            "That case is no longer in the caseload, so nothing was recorded.");
+        return;
+    }
+
+    const core::Status was = m_caseload[at].status;
+    m_caseload[at] = core::apply_replied(m_caseload[at], a, r, today());
+
+    // The ACT and its CONSEQUENCE, two rows. The reply row goes in even when
+    // the case did not move -- an acknowledgement and an extension leave the
+    // case byte-identical, and it is precisely that pair a broker running out
+    // the clock is exploiting. `entry_replied` takes the answer loose for this
+    // reason: reading it back off the case would record both as the same
+    // event.
+    core::Entry said_so = core::entry_replied(m_caseload[at], a, r, today());
+    bool kept = record_entry(said_so);
+    if (m_caseload[at].status != was) {
+        core::Entry moved = core::entry_changed(m_caseload[at], was,
+                                                m_caseload[at].status, today());
+        if (!record_entry(moved)) kept = false;
+    }
+
+    if (lg) lg->info("replied: case:{} {} {}", case_id, core::answer_name(a),
+                     core::refusal_name(r));
+
+    const std::string file = cases_file();
+    std::error_code ec;
+    std::filesystem::create_directories(Glib::path_get_dirname(file), ec);
+    if (!core::caseload_save(file, m_caseload)) {
+        if (lg) lg->error("replied: save failed");
+        m_check_state.set_text(
+            "Recorded the reply, but the caseload could NOT be saved — see the "
+            "log.");
+        return;
+    }
+
+    on_reload_cases();
+
+    // What the app now believes, in one sentence, so the trace and the eyes
+    // have the same thing to agree about.
+    const std::string name =
+        core::roster_find(m_roster, m_caseload[at].broker_id)
+            ? core::roster_find(m_roster, m_caseload[at].broker_id)->name
+            : m_caseload[at].broker_id;
+    std::string said;
+    switch (a) {
+        case core::Answer::Acknowledged:
+            said = " acknowledged your request. The clock keeps running.";
+            break;
+        case core::Answer::Extended:
+            said = " is taking the extra time the law allows. The deadline moved.";
+            break;
+        case core::Answer::Verification:
+            said = " wants you to prove who you are. Nothing moves until you do.";
+            break;
+        case core::Answer::Confirmed:
+            said = " says the record is gone. delr has not agreed — this case is "
+                   "due for a check today, and that check is the point.";
+            break;
+        case core::Answer::Refused:
+            said = " said no. delr will keep checking the page anyway.";
+            break;
+        default:
+            said = ".";
+            break;
+    }
+    m_check_state.set_text("Recorded on " + today() + ": " + name + said +
+                           (kept ? "" : "  (The history could not be written — "
+                                        "see the log.)"));
+}
+
+void Shell::refresh_reply_button() {
+    auto* row = m_cases_list.get_selected_row();
+    bool filed = false;
+    if (row) {
+        const int i = row->get_index();
+        if (i >= 0 && static_cast<std::size_t>(i) < m_caseload.size()) {
+            const core::Case& k = m_caseload[static_cast<std::size_t>(i)];
+            // The only gate on this row that reads the CASE and not just the
+            // selection. `apply_replied` refuses anything not at Requested or
+            // Refused, and a button that opens a window whose Record does
+            // nothing is worse than a button that is off.
+            filed = (k.status == core::Status::Requested ||
+                     k.status == core::Status::Refused);
+        }
+    }
+    if (m_reply_action) m_reply_action->set_enabled(filed);
+
+    m_reply_button.set_tooltip_text(
+        filed ? "Write down what they wrote back. delr cannot read your mail."
+              : "Nothing has been sent on this listing yet, so there is no "
+                "reply to record. Compose a request first.");
 }
 
 std::string Shell::journal_file() const { return paths::journal_file(); }
@@ -784,6 +1170,41 @@ void Shell::on_egress_saved(core::EgressPolicy p) {
     // write round-tripped, so the trace and the window agree by construction
     // rather than by assumption.
     on_reload_egress();
+}
+
+// The panel follows the page. The mapping is a switch on the stack's own page
+// name and not a member kept in step by hand, because a second copy of "which
+// page are we on" is a second thing that can be wrong -- and the one that goes
+// wrong is always the one nobody reads.
+void Shell::on_page_changed() {
+    const Glib::ustring page = m_stack.get_visible_child_name();
+    if      (page == "cases")   m_panel.show_topic(core::Topic::Cases);
+    else if (page == "profile") m_panel.show_topic(core::Topic::You);
+    else                        m_panel.show_topic(core::Topic::Roster);
+
+    if (auto lg = log::get(log::Area::Shell))
+        lg->debug("panel follows page {}", std::string(page));
+}
+
+// The whole shape, on demand. s20 asked for a flow chart of the process and
+// this is the first half of the answer -- the six stages in words, from the
+// same table the drawing will read. The drawing is s21's; shipping the words
+// first means the stages can be argued with before they are in Cairo, which is
+// the cheap order to be wrong in.
+void Shell::on_show_shape() {
+    // Not a peek: a user who asked for the shape wants it to stay while they
+    // read it, and a peek would vanish the moment the pointer moved off the
+    // button that produced it.
+    m_panel.show_topic(core::Topic::Lifecycle);
+    if (auto lg = log::get(log::Area::Shell)) lg->info("panel showing the lifecycle");
+}
+
+// Built on first open and kept. The window holds no state about anybody, so
+// unlike every other surface here there is nothing to clear on hide -- see
+// AboutWindow.hpp.
+void Shell::on_about() {
+    if (!m_about) m_about = std::make_unique<AboutWindow>(*this);
+    m_about->present();
 }
 
 void Shell::on_dump_registry() { registry::dump(); }

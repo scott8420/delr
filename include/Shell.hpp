@@ -1,11 +1,18 @@
 #pragma once
 #include "AddCaseDialog.hpp"
 #include "ComposeDialog.hpp"
+#include "ReplyDialog.hpp"
+#include "TeachDialog.hpp"
 #include "EgressDialog.hpp"
+#include "Panel.hpp"
+
+namespace delr { class AboutWindow; }
 #include "widgets/Widgets.hpp"
 #include "core/Broker.hpp"
 #include "core/Case.hpp"
+#include "core/Chase.hpp"
 #include "core/Egress.hpp"
+#include "core/Guide.hpp"
 #include "core/Intake.hpp"
 #include "core/Journal.hpp"
 #include "core/PageRules.hpp"
@@ -18,6 +25,7 @@
 #include <glibmm/dispatcher.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -74,7 +82,7 @@ private:
     void on_case_committed(core::Case fresh);  // category: handler: commit + save + repaint
     void on_reload_roster();                  // category: handler: re-read the roster from disk
     void on_reload_cases();                   // category: handler: re-read the caseload from disk
-    void on_reload_rules();                   // category: handler: re-read the page rules from disk
+    void on_reload_rules();                   // category: handler: re-read the page rules from disk, shipped + authored
     void on_reload_statutes();                // category: handler: re-read the law table from disk
     void on_reload_egress();                  // category: handler: re-read the tunnel policy
     void on_reload_profile();                 // category: handler: re-read the profile and repaint the form
@@ -83,6 +91,13 @@ private:
     void on_egress_settings();                // category: handler: open the tunnel settings
     void on_egress_saved(core::EgressPolicy p);  // category: handler: persist + repaint
     void on_dump_registry();
+    // The panel follows the page. One place decides which leaf is resting, and
+    // it is driven by the stack rather than set at each of the four call sites
+    // that could change pages -- a page that opened with the previous page's
+    // explanation would be worse than no explanation.
+    void on_page_changed();                   // category: handler: panel follows the stack
+    void on_show_shape();                     // category: handler: the lifecycle chart
+    void on_about();                          // category: handler: what this is, and whose work is in it
     // Closing the one window ends the application. It also JOINS a check that
     // is still in flight (see ~Shell), so quitting mid-fetch waits for the
     // request to finish rather than tearing down memory the worker is writing
@@ -97,8 +112,21 @@ private:
     // Filing. Not work -- nothing leaves this machine on this path, which is
     // the whole point of it, so it lives with the handlers and not with the
     // thread.
+    void on_teach();                          // category: handler: open the teaching window
+    void on_rule_taught(core::PageRule p);    // category: handler: keep an authored rule
+    void refresh_teach_button();
     void on_compose();                        // category: handler: open the request window
     void on_request_filed(std::string case_id, core::Method channel);  // category: handler: the user says they sent it
+    void on_reply();                          // category: handler: open the record-a-reply window
+    // The other end of the letter. Same seam as filing and the same standing:
+    // delr cannot read the user's mail, so what lands in the journal is a
+    // dated claim by a person, never an observation.
+    void on_reply_recorded(std::string case_id, core::Answer a, core::Refusal r);
+    void refresh_reply_button();
+    // The follow-up queue, repainted. Derived on every reload from the
+    // caseload, the journal, the statute and the date -- `core/Chase` stores
+    // nothing, because overdue is a fact about a day and not about a case.
+    void paint_chase_line(const std::string& now);
 
     void on_check_now();                      // category: work: start a check
     void on_check_done();                     // category: work: apply what came back
@@ -133,6 +161,11 @@ private:
     // beside the roster and rots on its own schedule -- its own file, its own
     // env override, for the same reason it is its own table.
     std::string rules_file() const;
+    // Rules the user TAUGHT. Read alongside the shipped file, never instead of
+    // it; written by the teaching window and nothing else. Under state because
+    // that is the writable place that is not the source tree -- see
+    // `paths::rules_local_file` for why it is neither an asset nor state.
+    std::string rules_local_file() const;
     // The tunnel policy. Mode 0600 on disk, because it holds this machine's
     // own address -- see core/Egress's pump.
     std::string egress_file() const;
@@ -167,8 +200,11 @@ private:
     std::string case_row_text(const core::Case& k) const;
 
     // Titlebar.
-    widgets::Button     m_add_button;
-    widgets::MenuButton m_menu_button;
+    widgets::Button       m_add_button;
+    widgets::MenuButton   m_menu_button;
+    // The panel's switch. In the titlebar rather than the menu because it is
+    // the control a lost user reaches for, and a lost user does not open menus.
+    widgets::ToggleButton m_panel_toggle;
 
     // The paste-a-URL surface. A MEMBER, built once and hidden on close rather
     // than constructed per use (the Cairn lifetime pattern) -- see its header
@@ -183,10 +219,36 @@ private:
     // the one with the strongest claim on "hiding clears" -- see its header.
     ComposeDialog m_compose_dialog;
 
-    // Body: sidebar | stack (each surface is a stack page).
+    // The reply window. A member like the other four, and the smallest -- it
+    // holds a case id, a broker name and a statute row, and clears on hide
+    // anyway, because the exception is what people copy.
+    ReplyDialog m_reply_dialog;
+
+    // The teaching window. A member like the other three, and the one whose
+    // "hiding clears" matters most -- it holds two broker pages about the user
+    // while it is open. See its header.
+    TeachDialog m_teach_dialog;
+
+    // Body: sidebar | ( stack | panel ).
+    //
+    // s20. The window ran as one column per page and Scott's report was that
+    // it "runs vertically and blurs together" -- five sessions of correct
+    // explanatory paragraphs, each added to the top of a page, until no page
+    // had a shape. The split is the fix and the rule it enforces is simple:
+    //
+    //   CENTRE holds what is true about YOU -- the rows, the fields, the
+    //          buttons, and the derived lines that report on your caseload.
+    //   RIGHT  holds what is true about the PROGRAM -- the same words for
+    //          every user on every day.
+    //
+    // The line is enforced by `core::guide_for`'s signature rather than by
+    // care: it takes a Topic and nothing else, so there is no route by which a
+    // case, a profile or a journal entry could reach the panel.
     widgets::Box          m_body;
     widgets::StackSidebar m_sidebar;
+    widgets::Paned        m_split;
     widgets::Stack        m_stack;
+    Panel                 m_panel;
 
     // Roster page: what the app IS, then the table it reads.
     //
@@ -215,14 +277,30 @@ private:
     // line rather than a footnote in the status, because it is the honest
     // denominator for every "N listings verified" this app will ever say.
     widgets::Label          m_cases_maintenance;
+    // The follow-up queue: requests that want a PERSON. Its own line, below the
+    // maintenance one and above the buttons, because the two lines are the same
+    // shape of sentence about two different failures -- one is a rule we cannot
+    // read with, the other is a company that has not answered. Neither is a
+    // verdict about a listing and both are things somebody has to do.
+    widgets::Label          m_cases_chase;
     // Check a case, and what the last one said. The button acts on the
     // SELECTED row: one case checked deliberately, not a run.
     widgets::Box            m_check_row;
     widgets::Button         m_check_button;
+    // The third. It is on this row rather than in a menu because the moment a
+    // user needs it is the moment a check comes back saying the page could not
+    // be read -- and that sentence is printed two lines below this button.
+    widgets::Button         m_teach_button;
     // Its neighbour, and the second thing a user can do to a selected case.
     // Beside the check rather than in the menu because the two are one
     // errand: look at the listing, then ask them to take it down.
     widgets::Button         m_compose_button;
+    // The fourth, and the only one on this row that is about the CORRESPONDENCE
+    // rather than about the page. It sits here because filing and chasing are
+    // one errand seen from two ends, and a user who has just pressed "Compose
+    // request" is exactly the user who will be back in three weeks with a
+    // reply in their inbox.
+    widgets::Button         m_reply_button;
     widgets::Reported       m_check_state;
     widgets::ScrolledWindow m_cases_scroll;
     widgets::ListBox        m_cases_list;
@@ -285,7 +363,15 @@ private:
     // Core state (model side of the one real seam).
     core::Roster    m_roster;
     core::Caseload  m_caseload;
+    // The MERGED table -- what shipped, overlaid with what the user taught.
+    // Everything that reads a rule reads this one, so a taught rule is live
+    // the moment it is saved and nothing downstream has to know there were two
+    // files.
     core::PageRules m_rules;
+    // The authored half on its own, because it is the half that gets written
+    // back. Merging is one-way: saving the merged table would copy every
+    // shipped rule into the user's file and freeze it there.
+    core::PageRules m_rules_local;
     // The third asset. Loaded once at startup with the other two; the row that
     // applies to this user is chosen by `Profile::residency` at compose time,
     // not held as a member -- the profile can be edited while the app is up.
@@ -332,6 +418,18 @@ private:
     // Held because the check button's sensitivity lives here -- see above.
     Glib::RefPtr<Gio::SimpleAction> m_check_action;
     Glib::RefPtr<Gio::SimpleAction> m_compose_action;
+    Glib::RefPtr<Gio::SimpleAction> m_teach_action;
+    Glib::RefPtr<Gio::SimpleAction> m_reply_action;
+
+    // The About window. NOT a plain member like the other five, and the
+    // difference is deliberate: it is opened rarely, it is the only window here
+    // that holds nothing about the person, and it costs a resource lookup and
+    // eight notice rows to build. Lazy, held by pointer, hide-on-close.
+    //
+    // Forward-declared, so `~Shell()` must be defined out-of-line in a TU that
+    // includes AboutWindow.hpp -- otherwise the unique_ptr deleter is
+    // instantiated against an incomplete type. Shell.cpp carries that include.
+    std::unique_ptr<AboutWindow> m_about;
 
     // Loaded at startup, edited through the dialog, saved by the Shell. A
     // default-constructed policy refuses everything, so a first run with no

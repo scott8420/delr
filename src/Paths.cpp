@@ -88,6 +88,15 @@ std::string journal_file() {
     return join(state_dir(), "journal.ndjson");
 }
 
+std::string rules_local_file() {
+    if (const char* e = env_or_null("DELR_RULES_LOCAL")) return e;
+    // `rules.local.json` and not `rules.json`: the name says out loud that
+    // this is the second half of a pair, so somebody finding it in a state
+    // directory does not conclude it is the whole table and wonder where the
+    // shipped rules went.
+    return join(state_dir(), "rules.local.json");
+}
+
 bool ensure_state_dir(std::string* error) {
     const std::string dir = state_dir();
     if (dir.empty()) {

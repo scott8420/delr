@@ -19,16 +19,46 @@ void Shell::build_shell() {
     m_add_button.set_action_name("win.add-case");
     m_menu_button.set_icon_name("open-menu-symbolic");
     m_menu_button.set_menu_model(build_menu());
+    // The panel switch. Beside the menu because it belongs to the WINDOW and
+    // not to any page -- and visible at all times, because the moment a user
+    // wants it is the moment they cannot find anything.
+    m_panel_toggle.set_icon_name("help-about-symbolic");
+    m_panel_toggle.set_tooltip_text("Show or hide the help panel (F1)");
+    m_panel_toggle.set_action_name("win.toggle-panel");
     header->pack_start(m_add_button);
     header->pack_end(m_menu_button);
+    header->pack_end(m_panel_toggle);
     set_titlebar(*header);
 
     m_sidebar.set_stack(m_stack);
     m_stack.set_hexpand(true);
     m_stack.set_vexpand(true);
 
+    m_panel.build();
+
+    // Paned, not a Box, and the resize/shrink flags are the whole argument:
+    // the stack may take the slack when the window grows, and the panel may be
+    // dragged shut. A help region that could not be got rid of would be a
+    // worse defect than the crowded column it replaces.
+    m_split.set_start_child(m_stack);
+    m_split.set_end_child(m_panel);
+    m_split.set_resize_start_child(true);
+    m_split.set_shrink_start_child(false);
+    m_split.set_resize_end_child(false);
+    m_split.set_shrink_end_child(false);
+    // 900 default width, ~160 of sidebar: this leaves the list about 440px,
+    // which is the narrowest a case row reads at. If Scott's eyes say
+    // otherwise this is the one number to move.
+    m_split.set_position(600);
+
+    // One owner of "which leaf is resting". Driven by the stack itself rather
+    // than set at each site that switches pages -- a page that opened showing
+    // the previous page's explanation is worse than showing none.
+    m_stack.property_visible_child_name().signal_changed().connect(
+        sigc::mem_fun(*this, &Shell::on_page_changed));
+
     m_body.append(m_sidebar);
-    m_body.append(m_stack);
+    m_body.append(m_split);
     set_child(m_body);
 }
 
@@ -107,8 +137,17 @@ void Shell::build_pages() {
 
     m_roster_scroll.set_child(m_roster_list);
     m_roster_scroll.set_vexpand(true);
-    m_roster_page.append(m_roster_lede);
-    m_roster_page.append(m_roster_how);
+    // s20: THE LEDE AND THE HOW-TO ARE NOT APPENDED. They are still built --
+    // see above -- because they are the text the panel's roster and lifecycle
+    // leaves were written from, and deleting them here would delete the
+    // provenance of the words in `core/Guide`. What changed is where they go:
+    // an explanation of the program is the same for every user on every day,
+    // and that is the panel's half of the split.
+    //
+    // What is left on this page is a caption and a table, which is what a page
+    // called "Roster" should have been all along. Scott, s20: "As I see the
+    // app, if I have a roster what good is it if I don't know how to use it?"
+    // -- and the answer is not more prose above the list.
     m_roster_page.append(m_roster_rule);
     m_roster_page.append(m_roster_status);
     m_roster_page.append(m_roster_scroll);
@@ -139,6 +178,11 @@ void Shell::build_pages() {
     m_cases_maintenance.set_margin_start(8);
     m_cases_maintenance.set_margin_end(8);
     m_cases_maintenance.set_margin_bottom(8);
+    m_cases_chase.set_xalign(0.0f);
+    m_cases_chase.set_wrap(true);
+    m_cases_chase.set_margin_start(8);
+    m_cases_chase.set_margin_end(8);
+    m_cases_chase.set_margin_bottom(8);
 
     // The check. One button, acting on the selected row, with the last
     // verdict beside it in words -- never a url, never an address, because
@@ -159,9 +203,45 @@ void Shell::build_pages() {
         "Draft an opt-out request for the selected listing. delr does not "
         "send it.");
     m_compose_button.set_action_name("win.compose");
+    // Third on the row, and last for a reason: it is the one a user reaches
+    // for when the sentence beside these buttons says the page could not be
+    // read. Its neighbours act on the listing; this one acts on delr's ability
+    // to read the listing at all.
+    m_teach_button.set_label("Teach the page");
+    m_teach_button.set_tooltip_text(
+        "Show delr what this broker's page says when a listing is there, and "
+        "when it is gone.");
+    m_teach_button.set_action_name("win.teach");
+    // Fourth, and the only one on this row that is not about the page. The
+    // three to its left ask what a broker's website says; this one records
+    // what the broker SAID -- which delr cannot see, and which is the half of
+    // the errand the app could not hold until s19.
+    m_reply_button.set_label("Record a reply");
+    m_reply_button.set_tooltip_text(
+        "Write down what they wrote back. delr cannot read your mail.");
+    m_reply_button.set_action_name("win.reply");
+
+    // s20: every act on this row explains itself in the panel on hover OR on
+    // focus. The tooltips above stay -- they are the short form, and they are
+    // what a user who has dragged the panel shut still gets.
+    // The tunnel line is not a button and gets the same treatment anyway. It
+    // is the sentence a first-run user meets before any of these buttons will
+    // work -- "delr will not fetch until the tunnel is configured" -- and the
+    // question it raises is "why does a removal tool need a VPN", which is
+    // exactly what the leaf answers. `Reported` labels are selectable and so
+    // take focus, which means the keyboard path works here too.
+    m_panel.attach(m_egress_status,  core::Topic::Tunnel);
+
+    m_panel.attach(m_check_button,   core::Topic::Check);
+    m_panel.attach(m_compose_button, core::Topic::Compose);
+    m_panel.attach(m_teach_button,   core::Topic::Teach);
+    m_panel.attach(m_reply_button,   core::Topic::Reply);
+    m_panel.attach(m_add_button,     core::Topic::AddCase);
 
     m_check_row.append(m_check_button);
     m_check_row.append(m_compose_button);
+    m_check_row.append(m_teach_button);
+    m_check_row.append(m_reply_button);
     m_check_row.append(m_check_state);
 
     // Selection exists so the button has something to act on. SINGLE rather
@@ -175,6 +255,7 @@ void Shell::build_pages() {
     m_cases_page.append(m_cases_status);
     m_cases_page.append(m_cases_exposure);
     m_cases_page.append(m_cases_maintenance);
+    m_cases_page.append(m_cases_chase);
     m_cases_page.append(m_check_row);
     m_cases_page.append(m_cases_scroll);
     m_stack.add(m_cases_page, "cases", "Cases");
@@ -362,11 +443,14 @@ void Shell::build_profile_page() {
     m_profile_status.set_wrap(true);
     m_profile_status.set_hexpand(true);
     m_profile_actions.set_margin(12);
+    m_panel.attach(m_profile_save, core::Topic::SaveProfile);
     m_profile_actions.append(m_profile_save);
     m_profile_actions.append(m_profile_status);
 
-    m_profile_page.append(m_profile_lede);
-    m_profile_page.append(m_profile_tunnel);
+    // Same move as the roster's, and this page needed it more: a form is the
+    // one surface where prose above the fields directly costs the user the
+    // thing they came for. Both labels remain built, unappended, as the source
+    // the panel's `You` leaf was written from.
     m_profile_page.append(m_profile_rule);
     m_profile_page.append(m_profile_scroll);
     m_profile_page.append(m_profile_actions);
@@ -408,6 +492,7 @@ Glib::RefPtr<Gio::Menu> Shell::build_menu() {
     menu->append_section({}, tools);
 
     auto leaving = Gio::Menu::create();
+    leaving->append("About delr", "win.about");
     leaving->append("Quit", "win.quit");
     menu->append_section({}, leaving);
     return menu;

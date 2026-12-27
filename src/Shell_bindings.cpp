@@ -21,8 +21,37 @@ void Shell::bind_actions() {
     m_compose_action =
         add_action("compose", sigc::mem_fun(*this, &Shell::on_compose));
     m_compose_action->set_enabled(false);
+    // Gated the same way, and for the same reason: teaching opens no socket.
+    // It is the one thing a user can still do for a broker that walls the
+    // tunnel outright, so gating it on the tunnel would be exactly backwards.
+    m_teach_action =
+        add_action("teach", sigc::mem_fun(*this, &Shell::on_teach));
+    m_teach_action->set_enabled(false);
+    // Gated more tightly than the other three, and it is the only gate on this
+    // row that reads the case rather than the selection: a reply to a request
+    // that never went out is a reply to nothing, and `apply_replied` would
+    // refuse it silently. See `refresh_reply_button`.
+    m_reply_action =
+        add_action("reply", sigc::mem_fun(*this, &Shell::on_reply));
+    m_reply_action->set_enabled(false);
+    // The panel's switch. A STATEFUL action, because the titlebar toggle has
+    // to be able to show what the state is -- a plain action would leave the
+    // button and the panel free to disagree about whether help is showing.
+    {
+        auto a = add_action_bool("toggle-panel", [this]() {
+            auto act = std::dynamic_pointer_cast<Gio::SimpleAction>(
+                lookup_action("toggle-panel"));
+            if (!act) return;
+            bool on = false;
+            act->get_state(on);
+            act->set_state(Glib::Variant<bool>::create(!on));
+            m_panel.set_visible(!on);
+        }, true);
+        (void)a;
+    }
     add_action("egress",        sigc::mem_fun(*this, &Shell::on_egress_settings));
     add_action("dump-registry", sigc::mem_fun(*this, &Shell::on_dump_registry));
+    add_action("about",         sigc::mem_fun(*this, &Shell::on_about));
     add_action("quit",          sigc::mem_fun(*this, &Shell::on_quit));
 
     // The dialog hands back a case; the Shell owns the file and the repaint.
@@ -40,6 +69,23 @@ void Shell::bind_actions() {
     // the Shell is what writes down that they said they did.
     m_compose_dialog.signal_filed().connect(
         sigc::mem_fun(*this, &Shell::on_request_filed));
+
+    // Fourth instance of the same seam, and the first where what comes back is
+    // an ASSET rather than a fact about the user: the window authors a rule,
+    // and the Shell owns which of the two rules files it lands in.
+    m_teach_dialog.signal_taught().connect(
+        sigc::mem_fun(*this, &Shell::on_rule_taught));
+
+    // Fifth instance, and the mirror of the third: ComposeDialog reports that
+    // something left, this one reports that something came back. Neither is
+    // witnessed by delr and both are written down as a person's claim.
+    m_reply_dialog.signal_replied().connect(
+        sigc::mem_fun(*this, &Shell::on_reply_recorded));
+
+    // The panel's own button. The panel knows what the button SAYS; the Shell
+    // decides what it opens -- same seam as every dialog above it.
+    m_panel.shape_button().signal_clicked().connect(
+        sigc::mem_fun(*this, &Shell::on_show_shape));
 
     // The check's two wires. The row selection decides WHICH case the button
     // acts on, so picking a row is what turns the button on; the dispatcher is
@@ -73,6 +119,9 @@ void Shell::bind_actions() {
         // the same key with a modifier rather than three unrelated keys.
         app->set_accels_for_action("win.reload-cases",  {"F5"});
         app->set_accels_for_action("win.reload-roster", {"<Shift>F5"});
+        // The key every application on this desktop uses for "explain
+        // yourself". Costs nothing and is the first thing a lost user presses.
+        app->set_accels_for_action("win.toggle-panel", {"F1"});
         app->set_accels_for_action("win.quit",       {"<Control>q"});
     }
 }

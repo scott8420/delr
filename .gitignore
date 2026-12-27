@@ -13,6 +13,12 @@ compile_commands.json
 data/egress.json
 data/cases.json
 data/*.log
+# Rules the user TAUGHT. These live under state and should never be here at
+# all, but a DELR_RULES_LOCAL pointed at the tree during a debugging session is
+# one line away, and unlike the three above this one is a file somebody might
+# reasonably want to commit ON PURPOSE -- so the ignore is the reminder that
+# doing it is a decision, not an accident.
+data/rules.local.json
 
 # Reference docs live in their own repo -- never vendor them here.
 RULES.md

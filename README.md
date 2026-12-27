@@ -115,17 +115,20 @@ Stub. What exists and is exercised:
 | Egress policy: bind, preflight identity, DNS mode, one named verdict | `include/core/Egress.hpp`, `src/core/Egress.cpp` | exercised |
 | A DNS mode an ordinary VPN account can meet, with the leak test as its guarantee | `include/core/Egress.hpp`, `src/core/Probe.cpp` | exercised |
 | Page rules: what a fetched page has to say for a listing to count as gone | `include/core/PageRules.hpp`, `src/core/PageRules.cpp` | exercised |
+| Teaching a page rule: two captured pages, judged phrases, the rule run as it is written | `include/core/Teach.hpp`, `src/core/Teach.cpp` | exercised |
+| The refusal that keeps a shareable rules file free of you | `src/core/Teach.cpp` | exercised |
 | Profile: the terms a listing about you would print, and the needles derived from them | `include/core/Profile.hpp`, `src/core/Profile.cpp` | exercised |
 | The observer's judgment: readings -> observation | `include/core/Probe.hpp`, `src/core/Probe.cpp` | exercised |
 | The verification fetch, over libcurl, gated by the policy | `include/net/Fetch.hpp`, `src/net/Fetch.cpp` | exercised; fetches real pages |
 | The syscall shim: getifaddrs, bind, routes, echo, canary | `include/net/Observer.hpp`, `src/net/Observer.cpp` | exercised; runs a real preflight |
 | Egress policy on disk, 0600 because it holds your own address | `src/core/Egress.cpp` | exercised; round-trips |
 | Recording your no-tunnel baseline -- your own address AND who answers your lookups | `src/net/Observer.cpp` | exercised (its refusals); one real request |
-| Page rules loaded and validated against the roster | `src/Shell_handlers.cpp` | exercised |
+| Page rules loaded and validated against the roster -- shipped merged with authored | `src/Shell_handlers.cpp` | exercised |
+| The teaching window: paste a page, click phrases, watch the rule work | `include/TeachDialog.hpp`, `src/TeachDialog.cpp` | compiles; **unverified visually** |
 | The check, wired to a button: preflight, fetch, read the page, record it | `src/Shell_work.cpp` | compiles; **unverified visually** |
 | The maintenance queue -- listings fetched and not readable | `src/Shell_handlers.cpp` | compiles; **unverified visually** |
 | Follows the desktop light/dark preference | `include/Appearance.hpp`, `src/Appearance.cpp` | working |
-| Core checks (`delr --selftest`) | `src/selftest.cpp` | 907 pass / 0 fail, run on demand |
+| Core checks (`delr --selftest`) | `src/selftest.cpp` | 1080 pass / 0 fail, run on demand |
 | One real preflight, printing no addresses (`delr --netcheck [wg0]`) | `src/netcheck.cpp` | works, against the saved policy or an ad-hoc one |
 | Tunnel settings: interface, lookups, proxy, trusted exits, baseline, preflight | `include/EgressDialog.hpp`, `src/EgressDialog.cpp` | compiles; **unverified visually** |
 | App shell, sidebar + stack, roster page | `src/Shell*.cpp` | compiles; **unverified visually** |

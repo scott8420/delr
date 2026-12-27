@@ -22,6 +22,7 @@ const char* kind_name(Kind k) {
         case Kind::Declined: return "declined";
         case Kind::Changed:  return "changed";
         case Kind::Filed:    return "filed";
+        case Kind::Replied:  return "replied";
         case Kind::Other:    return "other";
     }
     return "other";
@@ -33,6 +34,7 @@ Kind kind_from(const std::string& s) {
     if (s == "declined") return Kind::Declined;
     if (s == "changed")  return Kind::Changed;
     if (s == "filed")    return Kind::Filed;
+    if (s == "replied")  return Kind::Replied;
     return Kind::Other;   // and the caller keeps the label. See the header.
 }
 
@@ -96,6 +98,21 @@ Entry entry_filed(const Case& k, Method channel, const std::string& today) {
     return e;
 }
 
+Entry entry_replied(const Case& k, Answer a, Refusal r, const std::string& today) {
+    Entry e = base_of(k, Kind::Replied, today);
+    e.answer = a;
+    // The ground belongs to a refusal and to nothing else, the same way a
+    // `Reason` belongs to `Indeterminate`. Carrying one forward on an
+    // acknowledgement would let a report explain a "we are working on it" with
+    // last quarter's exemption.
+    e.refusal = (a == Answer::Refused) ? r : Refusal::None;
+    // No outcome and no reason, for `entry_filed`'s reason: a letter is not a
+    // look at anything. The transition it may cause -- Requested -> Refused --
+    // is a separate `Changed` row, because the act and its consequence are two
+    // facts.
+    return e;
+}
+
 std::string log_ref(const Entry& e) {
     return "entry:" + std::to_string(e.seq) + "/" + kind_name(e.kind) +
            "@" + e.case_id;
@@ -130,6 +147,39 @@ const Entry* journal_first(const Journal& j, const std::string& case_id, Kind k)
 std::string journal_filed_on(const Journal& j, const std::string& case_id) {
     const Entry* e = journal_first(j, case_id, Kind::Filed);
     return e ? e->date : std::string{};
+}
+
+const Entry* journal_last_reply(const Journal& j, const std::string& case_id) {
+    return journal_last(j, case_id, Kind::Replied);
+}
+
+bool journal_extension_claimed(const Journal& j, const std::string& case_id) {
+    if (case_id.empty()) return false;
+    for (const auto& e : j)
+        if (e.case_id == case_id && e.kind == Kind::Replied &&
+            e.answer == Answer::Extended)
+            return true;
+    return false;
+}
+
+const Entry* journal_checked_after(const Journal& j, const std::string& case_id,
+                                   const std::string& iso, Outcome o) {
+    // An unusable anchor yields nothing rather than everything -- the same
+    // rule `journal_since` keeps, and it matters more here: "the first sighting
+    // after a date we could not read" defaulting to "the first sighting ever"
+    // would let a check that predates the claim contradict it.
+    if (case_id.empty() || !date_valid(iso)) return nullptr;
+    for (const auto& e : j) {
+        if (e.case_id != case_id || e.kind != Kind::Checked) continue;
+        if (e.outcome != o) continue;
+        if (!date_valid(e.date)) continue;
+        // Strictly after is wrong here and same-day is right: days precision is
+        // all this file has, and a reply read in the morning and a check run
+        // that afternoon are the ordinary shape of somebody acting on a letter.
+        // `seq` orders within a day and the loop already walks in seq order.
+        if (date_compare(e.date, iso) >= 0) return &e;
+    }
+    return nullptr;
 }
 
 std::vector<const Entry*> journal_since(const Journal& j, const std::string& iso) {
@@ -282,6 +332,19 @@ std::vector<std::string> journal_validate(const Journal& j) {
                     problems.push_back(ref + ": filed carries an outcome");
                 break;
 
+            case Kind::Replied:
+                // A reply that cannot say what was said is not evidence of
+                // anything; it is a row saying somebody got mail.
+                if (e.answer == Answer::None)
+                    problems.push_back(ref + ": replied without an answer");
+                if (e.answer == Answer::Refused && e.refusal == Refusal::None)
+                    problems.push_back(ref + ": refused without a ground");
+                if (e.answer != Answer::Refused && e.refusal != Refusal::None)
+                    problems.push_back(ref + ": refusal ground on a non-refusal");
+                if (e.outcome != Outcome::Never)
+                    problems.push_back(ref + ": replied carries an outcome");
+                break;
+
             case Kind::Opened:
                 break;
 
@@ -321,6 +384,8 @@ Entry decode(const json& o) {
     e.provenance = provenance_from(o.value("provenance", "none"));
     e.other_id   = o.value("other_id", "");
     e.channel    = method_from(o.value("channel", "unknown"));
+    e.answer     = answer_from(o.value("answer", "none"));
+    e.refusal    = refusal_from(o.value("refusal", "none"));
     return e;
 }
 
@@ -350,6 +415,8 @@ nlohmann::ordered_json encode(const Entry& e) {
     o["provenance"] = provenance_name(e.provenance);
     o["other_id"]   = e.other_id;
     o["channel"]    = method_name(e.channel);
+    o["answer"]     = answer_name(e.answer);
+    o["refusal"]    = refusal_name(e.refusal);
     return o;
 }
 

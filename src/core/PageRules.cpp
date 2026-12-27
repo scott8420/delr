@@ -49,22 +49,24 @@ std::size_t skip_element(const std::string& s, std::size_t at, const char* tag) 
     return std::string::npos;
 }
 
-}  // namespace
+// ── One pass, two readers (s18) ──────────────────────────────────────────────
+// `page_text` used to own this loop outright. `page_segments` needs the same
+// decode with one difference -- it cares WHICH kind of gap it just crossed --
+// so the loop moved here and both callers drive it.
+//
+// Copying the loop instead would have been sixty lines of duplicated entity
+// table and script-skipping, and the copy that drifts is always the one the
+// matcher does not use: a segment the teaching window shows a user, which they
+// click, which then does not match the page it came from.
+enum class Gap {
+    Space,    // ordinary whitespace, or an entity that decodes to one
+    Line,     // a newline. A gap to `page_text`, an EDGE to the segmenter --
+              // it is the only structure a pasted plain-text page still has.
+    Element,  // a tag, a comment, or a script/style body skipped whole
+};
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Reading a page the way a person does
-// ─────────────────────────────────────────────────────────────────────────────
-std::string page_text(const std::string& body) {
-    std::string out;
-    out.reserve(body.size() / 2);
-
-    bool pending_space = false;  // collapse runs; never emit a leading space
-    auto push = [&](char c) {
-        if (pending_space && !out.empty()) out.push_back(' ');
-        pending_space = false;
-        out.push_back(c);
-    };
-
+template <class OnChar, class OnGap>
+void page_walk(const std::string& body, OnChar on_char, OnGap on_gap) {
     for (std::size_t i = 0; i < body.size();) {
         const char c = body[i];
 
@@ -74,25 +76,25 @@ std::string page_text(const std::string& body) {
             if (ci_starts(body, i, "<!--")) {
                 std::size_t end = body.find("-->", i + 4);
                 i = (end == std::string::npos) ? body.size() : end + 3;
-                pending_space = true;
+                on_gap(Gap::Element);
                 continue;
             }
             if (ci_starts(body, i, "<script")) {
                 std::size_t end = skip_element(body, i, "script");
                 i = (end == std::string::npos) ? body.size() : end;
-                pending_space = true;
+                on_gap(Gap::Element);
                 continue;
             }
             if (ci_starts(body, i, "<style")) {
                 std::size_t end = skip_element(body, i, "style");
                 i = (end == std::string::npos) ? body.size() : end;
-                pending_space = true;
+                on_gap(Gap::Element);
                 continue;
             }
             std::size_t gt = body.find('>', i);
             i = (gt == std::string::npos) ? body.size() : gt + 1;
             // A tag is a word boundary: `a<br>b` is two words, not "ab".
-            pending_space = true;
+            on_gap(Gap::Element);
             continue;
         }
 
@@ -103,8 +105,8 @@ std::string page_text(const std::string& body) {
                 bool done = false;
                 for (const Entity& e : kEntities) {
                     if (name == e.name) {
-                        if (e.sub == ' ') pending_space = true;
-                        else              push(static_cast<char>(std::tolower(
+                        if (e.sub == ' ') on_gap(Gap::Space);
+                        else              on_char(static_cast<char>(std::tolower(
                                               static_cast<unsigned char>(e.sub))));
                         i = semi + 1;
                         done = true;
@@ -114,20 +116,68 @@ std::string page_text(const std::string& body) {
                 if (done) continue;
             }
             // Not an entity we know: it is a literal ampersand on the page.
-            push('&');
+            on_char('&');
             ++i;
             continue;
         }
 
         if (std::isspace(static_cast<unsigned char>(c))) {
-            pending_space = true;
+            on_gap((c == '\n' || c == '\r') ? Gap::Line : Gap::Space);
             ++i;
             continue;
         }
 
-        push(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        on_char(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
         ++i;
     }
+}
+
+}  // namespace
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Reading a page the way a person does
+// ─────────────────────────────────────────────────────────────────────────────
+std::string page_text(const std::string& body) {
+    std::string out;
+    out.reserve(body.size() / 2);
+
+    bool pending_space = false;  // collapse runs; never emit a leading space
+    page_walk(
+        body,
+        [&](char c) {
+            if (pending_space && !out.empty()) out.push_back(' ');
+            pending_space = false;
+            out.push_back(c);
+        },
+        [&](Gap) { pending_space = true; });
+    return out;
+}
+
+// ── The same page, cut where a reader would cut it ───────────────────────────
+std::vector<std::string> page_segments(const std::string& body, std::size_t max_len) {
+    std::vector<std::string> out;
+    std::string cur;
+    bool pending_space = false;
+
+    auto flush = [&] {
+        if (cur.empty()) return;
+        if (max_len == 0 || cur.size() <= max_len) out.push_back(cur);
+        cur.clear();
+        pending_space = false;
+    };
+
+    page_walk(
+        body,
+        [&](char c) {
+            if (pending_space && !cur.empty()) cur.push_back(' ');
+            pending_space = false;
+            cur.push_back(c);
+        },
+        [&](Gap g) {
+            if (g == Gap::Space) pending_space = true;
+            else                 flush();
+        });
+    flush();
     return out;
 }
 
@@ -163,6 +213,19 @@ const PageRule* rules_find(const PageRules& r, const std::string& broker_id) {
     for (const PageRule& p : r)
         if (p.broker_id == broker_id) return &p;
     return nullptr;
+}
+
+void rules_upsert(PageRules& r, const PageRule& p) {
+    if (p.broker_id.empty()) return;  // a rule nothing can find is not a rule
+    for (PageRule& e : r)
+        if (e.broker_id == p.broker_id) { e = p; return; }
+    r.push_back(p);
+}
+
+PageRules rules_merge(const PageRules& shipped, const PageRules& local) {
+    PageRules out = shipped;
+    for (const PageRule& p : local) rules_upsert(out, p);
+    return out;
 }
 
 bool rule_verifiable(const PageRule* r) {

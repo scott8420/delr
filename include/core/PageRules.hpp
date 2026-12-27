@@ -56,6 +56,29 @@ std::string page_text(const std::string& body);
 // reporting every page as a hit.
 bool page_contains(const std::string& text, const std::string& needle);
 
+// ── The same page, cut where a reader would cut it (s18) ─────────────────────
+// `page_text` joins the whole page into one line, which is what a MATCHER
+// wants and the worst possible thing to hand a person. A human authoring a
+// rule needs the page back in the pieces it was written in: "No results
+// found.", "View Full Report", "Age 52" -- each a phrase somebody typed into a
+// template, each a candidate marker.
+//
+// The cut is at ELEMENT boundaries and newlines, not at punctuation, and that
+// is the whole trick. Normalised text has no sentence structure left -- tags
+// became spaces -- so splitting on '.' would produce paragraphs. But the
+// markup already says where the phrases are, because that is what markup is
+// for. Newlines count too, so a page pasted as plain text out of a browser
+// (which is how the walls that block libcurl get taught) segments just as well
+// as one pasted as source.
+//
+// Each segment is normalised through the same walk as `page_text`, so a
+// segment handed to `page_contains` against the page it came from always
+// matches. Segments longer than `max_len` are DROPPED rather than truncated: a
+// 400-character run is a page with no markup worth speaking of, and half of it
+// is not a marker anybody chose. Zero means keep everything.
+std::vector<std::string> page_segments(const std::string& body,
+                                       std::size_t max_len = 120);
+
 // ── A rule ───────────────────────────────────────────────────────────────────
 // Three lists, each answering a different question, because one list can only
 // answer "did this string appear" and that is not enough to know whether a
@@ -120,6 +143,26 @@ struct PageRule {
 using PageRules = std::vector<PageRule>;
 
 const PageRule* rules_find(const PageRules& r, const std::string& broker_id);
+
+// ── Two files, one table (s18) ───────────────────────────────────────────────
+// Until s18 there was one rules file and nothing ever wrote it: rules were
+// hand-edited into the asset that ships in git. The teaching window writes
+// rules, and an asset is READ-ONLY at runtime (see Paths) -- on a packaged
+// install it is under /usr and not writable at all, and on a dev checkout
+// writing it would put an authored rule into the source tree where the next
+// pull conflicts with it.
+//
+// So a rule the user teaches lands in a SECOND file, and the two merge at
+// load. The local one wins per broker, which is the only ordering that makes
+// sense: a shipped rule that has rotted is exactly the thing a user sits down
+// to re-teach, and an update that shipped a fix should not silently lose the
+// answer they worked out themselves. They can delete their copy to fall back.
+//
+// `rules_upsert` is the same rule applied to one entry, and it REPLACES rather
+// than appends -- two rows for one broker would make "which rule applies"
+// depend on file order, which is the one duplicate `rules_validate` refuses.
+void      rules_upsert(PageRules& r, const PageRule& p);
+PageRules rules_merge(const PageRules& shipped, const PageRules& local);
 
 // May a fetch of this broker's listing page tell us anything? False only for
 // `funnel_only`. A null rule is `true` -- no rule means unreadable, not

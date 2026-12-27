@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
-project(delr VERSION 0.1.0 LANGUAGES CXX)
+# C is enabled for ONE reason: glib-compile-resources emits a C source, and
+# its getter therefore has C linkage. Omit the language and the link fails
+# with a mangled-name error that reads as if the function does not exist.
+project(delr VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,6 +54,32 @@ add_library(delr_core STATIC
     # than about a broker or a page. Which law a person may invoke is a fact
     # about where they live, not about anything a fetch can observe.
     src/core/Statute.cpp
+    # Where a request stands, DERIVED rather than remembered. The first module
+    # here that is not a record of an act: overdue is the one thing this app
+    # has to know that nobody did -- no packet arrives, nobody clicks, a number
+    # quietly stops being larger than today -- which is exactly why an
+    # event-shaped program never noticed it. Stores nothing, on purpose.
+    src/core/Chase.cpp
+    # The app's account of ITSELF, in one table. s20: five sessions of correct
+    # explanatory paragraphs, each added to the top of a page, is how a window
+    # stops having a shape -- the text was never wrong, it just had nowhere to
+    # live but in front of the work. The signature is the architecture:
+    # `guide_for` takes a Topic and nothing else, so no user data can reach the
+    # panel it feeds. Data-free by type, not by discipline.
+    src/core/Guide.cpp
+    # Whose work is in this binary and what their licences ask in return. In
+    # core rather than in the About window for the reason Guide is: a
+    # paragraph in a window is unreachable to every check here, and the
+    # failure mode is a dependency added without its notice -- silent, legal,
+    # and invisible until somebody else finds it.
+    src/core/Notices.cpp
+    # Authoring table three by READING a page instead of writing JSON. The
+    # last code-shaped thing between the app and a user who is not us: until
+    # this existed, a broker stayed unreadable until one of us opened a
+    # terminal. Pure -- two captured pages in, a judged rule out -- so the
+    # judgments that make it more than a JSON editor with buttons are exercised
+    # headless.
+    src/core/Teach.cpp
     # The request itself. The one path in this program that moves information
     # AWAY from the user, which is why every optional disclosure in it is off
     # by default -- and why nothing here or above it opens a socket.
@@ -134,7 +163,34 @@ find_package(spdlog QUIET)
 if(GTKMM_FOUND AND spdlog_FOUND)
     # The Shell is a SPLIT CLASS across TUs by category (see the index in
     # include/Shell.hpp); all parts compile into the one delr::Shell.
-    add_executable(delr
+    # ── App resources (gresource) ─────────────────────────────────────────────────
+# The Cairn resource-pipeline paradigm, carried over. glib-compile-resources
+# embeds resources/delr.gresource.xml into a generated C source which links into
+# the binary, so the app mark ships INSIDE delr rather than being installed into
+# the user's home directory. For this program that is not merely tidy: an icon
+# written to the user's disk is one more trace a local-first tool left behind,
+# and one more file to remove when they remove delr.
+#
+# To add an asset: drop the .svg in resources/icons/scalable/apps/, list it in
+# the .xml, rebuild. The GLOB is a DEPENDS list, not the manifest -- the .xml is
+# still the thing that decides what is in the bundle.
+find_program(GLIB_COMPILE_RESOURCES glib-compile-resources REQUIRED)
+set(DELR_GRESOURCE_XML "${CMAKE_CURRENT_SOURCE_DIR}/resources/delr.gresource.xml")
+set(DELR_RESOURCES_C   "${CMAKE_CURRENT_BINARY_DIR}/delr-resources.c")
+file(GLOB DELR_RESOURCE_FILES
+     "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/scalable/apps/*.svg")
+add_custom_command(
+    OUTPUT  "${DELR_RESOURCES_C}"
+    COMMAND "${GLIB_COMPILE_RESOURCES}"
+            --target "${DELR_RESOURCES_C}"
+            --generate-source
+            --c-name delr_resources
+            delr.gresource.xml
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources"
+    DEPENDS "${DELR_GRESOURCE_XML}" ${DELR_RESOURCE_FILES}
+    COMMENT "Compiling gresource bundle (delr-resources.c)")
+
+add_executable(delr
         src/main.cpp
         src/App.cpp
         # Path resolution: assets beside the program, state under XDG. GTK-free
@@ -144,6 +200,9 @@ if(GTKMM_FOUND AND spdlog_FOUND)
         # us and we do not link libadwaita). Needs no new dependency: the D-Bus
         # and GSettings calls are GIO, which gtkmm-4.0 already brings in.
         src/Appearance.cpp
+        src/Panel.cpp
+        src/AboutWindow.cpp
+        ${DELR_RESOURCES_C}
         src/Shell.cpp
         # The paste-a-URL dialog. A window of its own rather than a fifth Shell
         # category: it has its own lifetime (hide on close) and its own state,
@@ -153,6 +212,16 @@ if(GTKMM_FOUND AND spdlog_FOUND)
         # one that holds the most PII while it is open -- so it clears on hide
         # like the other two, with more at stake.
         src/ComposeDialog.cpp
+        # The window that closes s15's design gap: a page rule authored by
+        # reading a page instead of by writing JSON. Every judgment in it is
+        # core/Teach's; this file captures two pages and arranges labels.
+        src/TeachDialog.cpp
+        # The other end of the letter, and the smallest window here. Six radios
+        # and one sentence about what pressing Record will MEAN -- because the
+        # two answers a user most often mis-reads ("we have removed it",
+        # "prove who you are") are exactly the two whose consequences are not
+        # guessable from the label.
+        src/ReplyDialog.cpp
         # The tunnel settings window -- the s7 blocker. A window of its own for
         # the same reason as the one above: its own lifetime, its own state,
         # and a worker thread the Shell has no business owning.

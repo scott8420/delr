@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What ships inside the binary. The prefix mirrors the app-id (org.delr.App),
+     and App.cpp hands GTK prefix + "/icons"; GTK appends scalable/apps/ itself.
+     A mismatch renders blank with NO error, so verify the join with
+     `gresource list build/delr`, not by trusting the build.
+
+     One drawing only. A 16px symbolic is a separate hand-hinted drawing, not
+     this one scaled down: at that size the ring closes up into a smudge. -->
+<gresources>
+  <gresource prefix="/org/delr/App">
+    <file>icons/scalable/apps/delr-logo-symbolic.svg</file>
+  </gresource>
+</gresources>

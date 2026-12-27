@@ -2721,6 +2721,82 @@ int run() {
         check(up != nullptr && up->hosts.size() == 1,
               "and gains the host list it never had, keeping its own id");
 
+        // ── what the 2026 file broke ─────────────────────────────────────────
+        std::printf("\nmerge across years (who is who when the file is reordered)\n");
+        const auto reg = [](const char* name, std::vector<std::string> hosts,
+                            const char* mail) {
+            Broker b;
+            b.name = name;
+            b.hosts = std::move(hosts);
+            b.site = "https://" + (b.hosts.empty() ? std::string("shared.example")
+                                                   : b.hosts.front());
+            b.method = Method::Email;
+            b.opt_out_email = mail;
+            b.ca_registered = true;
+            return b;
+        };
+        Broker platform = drop;
+        platform.ca_registered = true;
+        ImportReport y0;
+        const Roster last = roster_merge(
+            {platform}, {reg("Nielsen Co", {"shared.example"}, "n@shared.example"),
+                     reg("Exelate Inc.", {}, "x@shared.example"),
+                     reg("Moved LLC", {"before.example"}, "p@before.example"),
+                     reg("Bought, Inc.", {"bought.example"}, "p@bought.example"),
+                     reg("Buyer Inc", {"buyer.example"}, "p@buyer.example"),
+                     reg("Old Name LLC", {"same.example"}, "p@same.example")}, y0);
+        const auto id_of = [](const Roster& ro, const std::string& name) {
+            for (const auto& b : ro) if (b.name == name) return b.id;
+            return std::string("(absent)");
+        };
+        ImportReport y1;
+        const Roster next = roster_merge(
+            last, {reg("eXelate, Inc.", {"shared.example"}, "x@shared.example"),
+                   reg("Nielsen Co", {}, "n@shared.example"),
+                   reg("Moved, LLC", {"after.example"}, "p@after.example"),
+                   reg("Buyer Inc", {"buyer.example", "bought.example"}, "p@buyer.example"),
+                   reg("New Name Inc", {"same.example"}, "p@same.example")}, y1);
+        check(id_of(next, "Nielsen Co") == id_of(last, "Nielsen Co") &&
+                  id_of(next, "eXelate, Inc.") == id_of(last, "Exelate Inc."),
+              "siblings filed in a new order keep their own ids -- a case must not "
+              "change companies because a row moved");
+        const Broker* went = roster_find(next, id_of(last, "Moved LLC"));
+        check(went != nullptr && went->hosts ==
+                  std::vector<std::string>({"before.example", "after.example"}),
+              "a company that moves domain is updated, not added twice, and keeps both");
+        check(id_of(next, "New Name Inc") == id_of(last, "Old Name LLC"),
+              "a renamed one is still found by its domain");
+        check(y1.merged_new == 0 && y1.merged_updated == 5, "so nothing here is new");
+        check(roster_validate(next).empty(),
+              "a buyer filing a domain it bought does not leave two owners");
+        check(broker_for_url(next, "https://bought.example/x")->name == "Bought, Inc.",
+              "the entry that had the domain keeps it");
+        const Broker* gone = roster_find(next, id_of(last, "Bought, Inc."));
+        check(gone != nullptr && !gone->ca_registered &&
+                  gone->opt_out_email == "p@bought.example",
+              "a company no longer filing is kept whole, minus the claim that it files");
+        check(roster_find(next, "calprivacy-drop")->ca_registered,
+              "and the state's own platform is not a registrant that lapsed");
+
+        std::printf("\nthe 2026 form\n");
+        ImportReport f26;
+        const Roster r26 = registry_parse(
+            "Broker ID,Data broker name:,Data broker primary website:,"
+            "Data broker primary contact email address:,"
+            "\"Data broker's primary website that contains details on how consumers can "
+            "exercise their CA Consumer Privacy rights:\","
+            "Data broker collects consumers' precise geolocation,"
+            "The data broker or any of its subsidiaries is regulated by the federal Fair "
+            "Credit Reporting Act\n"
+            "1000,Alpha,www.alpha.example,p@alpha.example,"
+            "https://alpha.example/a; https://alpha.example/b,Yes,No\n"
+            "1001,Beta,www.beta.example,p@beta.example,www.beta.example,No,Yes\n", f26);
+        check(r26.size() == 2 && f26.notes.empty(), "every column is found under its new title");
+        check(r26.size() == 2 && r26[0].opt_out_url == "https://alpha.example/a",
+              "two rights pages in one cell yield one link, not a string with both");
+        check(r26.size() == 2 && r26[1].opt_out_url == "https://www.beta.example",
+              "and a bare www. gains the scheme that makes it a link");
+
         std::printf("\nmatching, which is what the host list is FOR\n");
         const Roster r = first;
         const Broker* hit = broker_for_url(r, "https://www.betalookup.example/John-Smith/TN");

@@ -94,14 +94,15 @@ Roster registry_parse(const std::string& csv_text, ImportReport& rep);
 // added a comma to its legal name orphans every case filed against it, and the
 // user's evidence that they filed becomes evidence about nobody.
 //
-// So the merge matches on HOSTS, not on names and not on ids. A company's
-// domain is the most stable thing it owns and it is also what the matcher
-// compares, so it is the right key twice over. A matched entry keeps its id
-// whatever else changed.
+// So the merge matches on the company's NAME first, and on HOSTS for whoever
+// that leaves. Neither is enough alone: a company renames itself and keeps its
+// domain, or moves domain and keeps its name, and several companies share one
+// domain. A matched entry keeps its id whatever else changed.
 //
 // It NEVER deletes. An entry in the roster that this registry does not mention
 // -- a deregistration, a hand-added broker, the DROP pseudo-entry -- survives
-// untouched and is counted in `merged_kept`. Same reasoning as the s12
+// and is counted in `merged_kept`. It loses only `ca_registered`, which is this
+// file's to say. Same reasoning as the s12
 // migration leaving the older file behind: removing something the user may be
 // mid-conversation with is not a call this function gets to make quietly.
 //

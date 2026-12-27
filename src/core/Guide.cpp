@@ -46,7 +46,7 @@ Guide guide_for(Topic t) {
                 "a case.",
                 "If you find nothing, move to the next company.",
             },
-            "delr will not search these 544 sites for you, and that is a "
+            "delr will not search these sites for you, and that is a "
             "refusal rather than a missing feature: a program that searched "
             "them all would hand every data broker on the list a fresh, "
             "complete set of search terms about you -- which is precisely what "

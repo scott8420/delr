@@ -58,6 +58,29 @@ std::string cell(const CsvRow& r, int i) {
     return trim(r[i]);
 }
 
+// A company name as a KEY: "Censia, Inc." and "CENSIA INC" are one company.
+// Only trailing legal forms go, and never the last word standing.
+std::string name_key(const std::string& name) {
+    std::vector<std::string> words;
+    std::string w;
+    for (unsigned char c : name + " ") {
+        if (std::isalnum(c) || c >= 0x80) w += static_cast<char>(std::tolower(c));
+        else if (c != '.' && c != '\'' && !w.empty()) { words.push_back(w); w.clear(); }
+    }
+    static const std::set<std::string> legal = {"inc", "incorporated", "llc", "ltd",
+        "limited", "corp", "corporation", "co", "company", "lp", "llp", "plc"};
+    while (words.size() > 1 && legal.count(words.back())) words.pop_back();
+    std::string out;
+    for (const auto& x : words) out += (out.empty() ? "" : " ") + x;
+    return out;
+}
+
+bool shares_host(const Broker& a, const Broker& b) {
+    for (const auto& h : b.hosts)
+        if (std::find(a.hosts.begin(), a.hosts.end(), h) != a.hosts.end()) return true;
+    return false;
+}
+
 // ── Column identification ────────────────────────────────────────────────────
 // By header TEXT, never by index. The registry is refiled annually by an
 // agency that has already changed its form once, and a column inserted at
@@ -83,7 +106,10 @@ Columns map_columns(const CsvRow& header) {
         // is a possessive -- "data broker's" -- and says so at length. Anchor
         // on the start of each so they cannot be confused.
         if (c.site < 0 && h.rfind("data broker primary website", 0) == 0) c.site = idx;
-        if (c.rights < 0 && h.find("exercise their ca consumer privacy act rights") !=
+        //
+        // Matched short of "act": the 2025 form says "CA Consumer Privacy Act
+        // rights" and the 2026 form dropped the word.
+        if (c.rights < 0 && h.find("exercise their ca consumer privacy") !=
                                 std::string::npos)
             c.rights = idx;
 
@@ -343,7 +369,15 @@ Roster registry_parse(const std::string& csv_text, ImportReport& rep) {
                                               "using the first");
         }
 
-        b.opt_out_url    = cell(row, col.rights);
+        // Dozens of registrants file several rights pages in the one field, and
+        // some file a bare "www.". This is a link somebody will open, so it is
+        // one URL with a scheme or it is nothing.
+        const std::vector<std::string> rights = split_urls(cell(row, col.rights));
+        if (!rights.empty()) {
+            b.opt_out_url = rights.front();
+            if (b.opt_out_url.find("://") == std::string::npos)
+                b.opt_out_url = "https://" + b.opt_out_url;
+        }
         b.method         = Method::Email;   // see the header
         b.ca_registered  = true;            // it is the CA registry
         b.fcra_regulated = yes(cell(row, col.fcra));
@@ -374,68 +408,110 @@ Roster registry_parse(const std::string& csv_text, ImportReport& rep) {
 
 Roster roster_merge(const Roster& existing, const Roster& incoming,
                     ImportReport& rep) {
-    // host -> index into `existing`, in two passes and the ORDER MATTERS.
-    // Declared hosts first, so an owner always wins the key. Only then the
-    // site's own host, and only for entries that declared nothing -- which is
-    // what a roster written before Broker::hosts existed looks like, and is
-    // how a hand-added or legacy entry gets adopted by its registry row.
+    // ── Who is who, decided before anything is written ───────────────────────
+    // Three passes, strongest evidence first, and each side of a pair is used
+    // once. The order is the point.
+    //
+    // Host used to decide alone, and the 2026 file showed why it cannot. Many
+    // registrants share a domain, only the first row filing it owns the match,
+    // and the state does not keep row order between years. When eXelate came
+    // to be listed above The Nielsen Company it took nielsen.com, and with it
+    // Nielsen's id -- so every case filed with one company would have silently
+    // become a case filed with the other. And a company that moved domains
+    // matched nothing and was added a second time.
+    //
+    //   1. the name exactly as filed
+    //   2. the name without its case, punctuation or "Inc."
+    //   3. a shared host, for whoever is left: the company that renamed itself
+    constexpr std::size_t kNone = static_cast<std::size_t>(-1);
+    std::vector<std::size_t> match(incoming.size(), kNone);
+    std::vector<bool> touched(existing.size(), false);
+
+    const auto by_name = [&](const auto& key_of) {
+        std::map<std::string, std::vector<std::size_t>> index;
+        for (std::size_t i = 0; i < existing.size(); ++i)
+            if (!touched[i]) index[key_of(existing[i].name)].push_back(i);
+        for (std::size_t n = 0; n < incoming.size(); ++n) {
+            if (match[n] != kNone) continue;
+            const std::string key = key_of(incoming[n].name);
+            const auto it = index.find(key);
+            if (key.empty() || it == index.end()) continue;
+            // One company can file several rows under one name. Prefer the
+            // entry that agrees on more; a tie goes to the earlier, which is
+            // stable for a given file and is all that can be said of rows that
+            // are otherwise identical.
+            std::size_t best = kNone;
+            int best_score = -1;
+            for (const std::size_t i : it->second) {
+                if (touched[i]) continue;
+                const int score = 4 * shares_host(existing[i], incoming[n]) +
+                    2 * (existing[i].hosts.empty() == incoming[n].hosts.empty()) +
+                    (existing[i].opt_out_email == incoming[n].opt_out_email);
+                if (score > best_score) { best = i; best_score = score; }
+            }
+            if (best == kNone) continue;
+            match[n] = best;
+            touched[best] = true;
+        }
+    };
+    by_name([](const std::string& s) { return s; });
+    by_name(name_key);
+
+    // Hosts. Declared ones first, so an owner always wins the key; then the
+    // site's own host, only for entries that declared none -- a roster written
+    // before Broker::hosts existed.
     std::map<std::string, std::size_t> by_host;
     for (std::size_t i = 0; i < existing.size(); ++i)
         for (const auto& h : existing[i].hosts) by_host.emplace(h, i);
+    std::map<std::string, std::size_t> by_site;
     for (std::size_t i = 0; i < existing.size(); ++i) {
         if (!existing[i].hosts.empty()) continue;
         const std::string sh = import_host_of(existing[i].site);
-        if (!sh.empty()) by_host.emplace(sh, i);
+        if (!sh.empty() && !by_host.count(sh)) by_site.emplace(sh, i);
+    }
+    // An incoming row with no hosts of its own is skipped: its domain belongs
+    // to a sibling and looking it up would find them.
+    for (std::size_t n = 0; n < incoming.size(); ++n) {
+        if (match[n] != kNone) continue;
+        for (const auto& h : incoming[n].hosts) {
+            auto it = by_host.find(h);
+            if (it == by_host.end()) {
+                it = by_site.find(h);
+                if (it == by_site.end()) continue;
+            }
+            if (touched[it->second]) continue;
+            match[n] = it->second;
+            touched[it->second] = true;
+            break;
+        }
     }
 
-    // ── The sibling filers ───────────────────────────────────────────────────
-    // Nineteen registrants own no host, because a sibling company filed the
-    // domain first: IXI Corporation and Equifax Information Services both sit
-    // at equifax.com. Matching those by host is not merely weak, it is
-    // GUARANTEED WRONG -- the host resolves to the sibling, so a second import
-    // would overwrite Equifax Inc's record with IXI's and orphan the entry it
-    // meant to update. That is a roster that corrupts a little more every year.
-    //
-    // Name plus contact address separates seventeen of the nineteen. The
-    // remaining two are a genuine triplicate -- the same company name at the
-    // same address filed three times -- so identical keys are consumed in
-    // order, which is stable for a given file and is the only thing that can
-    // be stable about rows that are indistinguishable.
-    const auto sibling_key = [](const Broker& b) {
-        return b.name + "\x1f" + b.opt_out_email;
-    };
-    std::map<std::string, std::vector<std::size_t>> by_sibling;
-    for (std::size_t i = 0; i < existing.size(); ++i)
-        if (existing[i].hosts.empty()) by_sibling[sibling_key(existing[i])].push_back(i);
-    std::map<std::string, std::size_t> sibling_cursor;
-
     Roster out = existing;
-    std::vector<bool> touched(existing.size(), false);
     std::vector<std::string> ids;
     for (const auto& b : existing) ids.push_back(b.id);
 
-    for (const auto& in : incoming) {
-        std::size_t hit = out.size();
-        if (!in.hosts.empty()) {
-            for (const auto& h : in.hosts) {
-                const auto it = by_host.find(h);
-                if (it != by_host.end()) { hit = it->second; break; }
-            }
-        } else {
-            // Deliberately NOT by_host -- see the note above. This entry's
-            // domain belongs to somebody else and looking it up would find
-            // them.
-            const std::string k = sibling_key(in);
-            const auto it = by_sibling.find(k);
-            if (it != by_sibling.end()) {
-                std::size_t& n = sibling_cursor[k];
-                if (n < it->second.size()) hit = it->second[n++];
-            }
+    // A host stays with the entry that has it. Two entries claiming one makes
+    // the URL match an accident of roster order, and the case that finds this
+    // is an acquisition: the buyer now files the domain, and the company it
+    // bought is still here because the merge never deletes.
+    const auto claim_hosts = [&](Broker& b, std::size_t at,
+                                 const std::vector<std::string>& hosts) {
+        for (const auto& h : hosts) {
+            const auto got = by_host.emplace(h, at);
+            if (got.second) b.hosts.push_back(h);
+            else if (got.first->second != at)
+                rep.notes.push_back(b.name + ": also files " + h +
+                                    ", which stays with '" +
+                                    out[got.first->second].name + "'");
         }
+    };
 
-        if (hit < existing.size()) {
+    for (std::size_t n = 0; n < incoming.size(); ++n) {
+        const Broker& in = incoming[n];
+        const std::size_t hit = match[n];
+
+        if (hit != kNone) {
             Broker& dst = out[hit];
-            touched[hit] = true;
 
             if (dst.name != in.name) {
                 rep.merged_renamed++;
@@ -456,12 +532,7 @@ Roster roster_merge(const Roster& existing, const Roster& incoming,
 
             // Union, never replace. A domain missing from this year's filing
             // may still be serving listings, and a case may point at it.
-            for (const auto& h : in.hosts) {
-                if (std::find(dst.hosts.begin(), dst.hosts.end(), h) == dst.hosts.end()) {
-                    dst.hosts.push_back(h);
-                    by_host.emplace(h, hit);
-                }
-            }
+            claim_hosts(dst, hit, in.hosts);
             rep.merged_updated++;
         } else {
             Broker nb = in;
@@ -470,7 +541,8 @@ Roster roster_merge(const Roster& existing, const Roster& incoming,
             nb.id = mint_id(nb.hosts.empty() ? std::string{} : nb.hosts.front(),
                             nb.name, ids);
             ids.push_back(nb.id);
-            for (const auto& h : nb.hosts) by_host.emplace(h, out.size());
+            nb.hosts.clear();
+            claim_hosts(nb, out.size(), in.hosts);
             out.push_back(std::move(nb));
             rep.merged_new++;
         }
@@ -480,7 +552,10 @@ Roster roster_merge(const Roster& existing, const Roster& incoming,
         if (touched[i]) continue;
         rep.merged_kept++;
         rep.notes.push_back("kept '" + existing[i].name +
-                            "' -- not in this registry, left untouched");
+                            "' -- not in this registry");
+        // Everything about it is kept except the one claim this file is the
+        // authority on. The DROP entry is the platform, not a registrant.
+        if (out[i].method != Method::Drop) out[i].ca_registered = false;
     }
     return out;
 }

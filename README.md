@@ -80,7 +80,7 @@ disambiguates you from the other person with your name and that is the whole job
 ./build/delr --selftest    # the core's checks, on demand
 ./build/delr --netcheck                                # preflight the saved policy
 ./build/delr --netcheck wg0 socks5h://127.0.0.1:1080   # or an ad-hoc one
-./build/delr --import-registry data/registry/cppa_registry2025.csv   # rebuild the roster
+./build/delr --import-registry data/registry/cppa_registry2026.csv   # rebuild the roster
 ```
 
 `--netcheck` runs the whole preflight -- against the saved policy when given no
@@ -114,7 +114,7 @@ Stub. What exists and is exercised:
 | Piece | Where | State |
 |---|---|---|
 | Broker roster + JSON pump + validation | `include/core/Broker.hpp`, `src/core/Broker.cpp` | exercised |
-| Registry importer: CSV -> roster, merged not overwritten | `include/core/RosterImport.hpp`, `src/core/RosterImport.cpp` | exercised; **544 brokers, 553 listing domains** |
+| Registry importer: CSV -> roster, merged not overwritten | `include/core/RosterImport.hpp`, `src/core/RosterImport.cpp` | exercised; **682 brokers, 872 listing domains** |
 | Caseload: status/outcome/provenance, dates, scheduling, exposure roll-up | `include/core/Case.hpp`, `src/core/Case.cpp` | exercised |
 | Promotion: when a listing is believed gone, and when it has come back | `include/core/Case.hpp`, `src/core/Case.cpp` | exercised |
 | Intake: URL parse, broker match by host, id minting, duplicate + relist detection | `include/core/Intake.hpp`, `src/core/Intake.cpp` | exercised |
@@ -151,9 +151,10 @@ Opt-out filing by email, which the registry makes the primary
 channel · scheduled runs over the whole due queue, rate limited between
 brokers, appending to the journal without a human present.
 
-**The roster is 543 registrants; it is not 543 checkable listings.** California
-compels the list, so the roster is now complete and current on who holds data and
-where to write to them. Most of those companies are bulk data brokers with no
+**The roster is 682 companies; it is not 682 checkable listings.** California
+compels the list: 625 of them are on the state's registry as of 30 October 2026,
+and 56 more were in 2025 and are not now. Those are kept, since you may be
+mid-request with one, and no longer say "CA registered". Most of those companies are bulk data brokers with no
 page a person appears on -- there is nothing to fetch and nothing to verify. The
 verification half of this program reaches the people-search subset, and reaching
 even those needs page rules a human has to write by reading live pages. That work

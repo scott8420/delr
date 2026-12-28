@@ -35,6 +35,21 @@
       "needs_needle": false,
       "reviewed": "",
       "notes": "Placeholder. Deliberately left unreviewed so the stale-rule path has something to demonstrate: this rule still produces verdicts, but the report is entitled to say nobody has checked it against the live page."
+    },
+    {
+      "broker_id": "familytreenow",
+      "fingerprint": [
+        "discover your ancestry"
+      ],
+      "present": [
+        "lives in:"
+      ],
+      "absent": [
+        "no records found"
+      ],
+      "needs_needle": false,
+      "reviewed": "2026-12-27",
+      "notes": "Taught on the search-results page, not a person's details page, so it has not been checked against a details page. It reads whether the search found anybody: a namesake on the results keeps it at present. The site refuses delr's own fetch, so in practice this rule is for pasted pages."
     }
   ]
 }

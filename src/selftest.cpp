@@ -99,6 +99,9 @@ const std::int64_t kNow = 1100;   // 100s after the observation; ttl is 300
 
 namespace delr::selftest {
 
+// In its own file: this one is where every branch meets.
+void trend_checks(void (*check)(bool, const std::string&));
+
 int run() {
     std::printf("delr selftest\n\n");
 
@@ -5002,6 +5005,8 @@ int run() {
     // rather than on a value: `guide_for` is data-free BECAUSE its only
     // parameter is a Topic, so the compiler enforces it and this records that
     // the enforcement is deliberate.
+    trend_checks(check);   // core/Trend, in selftest_trend.cpp
+
     std::printf("\n\ncore/Guide -- what the app says about itself\n");
     {
         const std::vector<Topic> all = guide_topics();

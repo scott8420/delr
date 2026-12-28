@@ -7,6 +7,7 @@
 #include <gtkmm/dropdown.h>
 #include <gtkmm/entry.h>
 #include <gtkmm/flowbox.h>
+#include <gtkmm/grid.h>
 #include <gtkmm/image.h>
 #include <gtkmm/label.h>
 #include <gtkmm/listbox.h>
@@ -28,6 +29,7 @@ using CheckButton    = Named<Gtk::CheckButton>;
 using DropDown       = Named<Gtk::DropDown>;
 using Entry          = Named<Gtk::Entry>;
 using FlowBox        = Named<Gtk::FlowBox>;
+using Grid           = Named<Gtk::Grid>;
 // The app mark, resolved out of the compiled-in gresource bundle. Widened on
 // demand like everything else -- the About window is the first surface here
 // with a picture on it.

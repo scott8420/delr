@@ -37,6 +37,13 @@ Shell::Shell()
       m_check_state("shell.cases.check.state"),
       m_cases_scroll("shell.cases.scroll"),
       m_cases_list("shell.cases.list"),
+      m_trend_page("shell.trend", Gtk::Orientation::VERTICAL),
+      m_trend_scroll("shell.trend.scroll"),
+      m_trend_body("shell.trend.body", Gtk::Orientation::VERTICAL),
+      m_trend_headline("shell.trend.headline"),
+      m_trend_details("shell.trend.details"),
+      m_trend_months("shell.trend.months"),
+      m_trend_list("shell.trend.list"),
       m_profile_page("shell.profile", Gtk::Orientation::VERTICAL),
       m_profile_lede("shell.profile.lede"),
       m_profile_tunnel("shell.profile.tunnel"),
@@ -85,6 +92,7 @@ void Shell::build_ui() {
     if (auto lg = log::get(log::Area::Shell)) lg->info("building ui");
     build_shell();
     build_pages();
+    build_trend_page();
     build_profile_page();
     bind_actions();
     on_reload_roster();   // first paint from disk

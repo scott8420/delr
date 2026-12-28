@@ -71,6 +71,7 @@ enum class Topic {
     // ── places ──────────────────────────────────────────────────────────────
     Roster,      // the 544 companies, and what a roster is FOR
     Cases,       // the listings you are working
+    Trend,       // whether the pile is shrinking
     You,         // the person the search terms describe
     Tunnel,      // where the fetches go out from
 

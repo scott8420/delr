@@ -125,6 +125,7 @@ Stub. What exists and is exercised:
 | Broker roster + JSON pump + validation | `include/core/Broker.hpp`, `src/core/Broker.cpp` | exercised |
 | Registry importer: CSV -> roster, merged not overwritten | `include/core/RosterImport.hpp`, `src/core/RosterImport.cpp` | exercised; **724 brokers, 914 listing domains** |
 | Caseload: status/outcome/provenance, dates, scheduling, exposure roll-up | `include/core/Case.hpp`, `src/core/Case.cpp` | exercised |
+| Trend: sites listing you, new and returned, time to come down, month by month | `include/core/Trend.hpp`, `src/core/Trend.cpp` | exercised |
 | Promotion: when a listing is believed gone, and when it has come back | `include/core/Case.hpp`, `src/core/Case.cpp` | exercised |
 | Intake: URL parse, broker match by host, id minting, duplicate + relist detection | `include/core/Intake.hpp`, `src/core/Intake.cpp` | exercised |
 | Egress policy: bind, preflight identity, DNS mode, one named verdict | `include/core/Egress.hpp`, `src/core/Egress.cpp` | exercised |

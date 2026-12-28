@@ -72,6 +72,21 @@ Guide guide_for(Topic t) {
             "it earns is a look."
         };
 
+    case Topic::Trend:
+        return {
+            "Trend",
+            "Whether this is working: how many sites list you, how many are "
+            "new, and how long one takes to come down after you ask.\n\n"
+            "Every doubt counts as still listed. A page delr could not see, a "
+            "single clean absence, a company's letter and a listing you gave "
+            "up on all stay in the count until delr's own checks say gone. "
+            "So the number can be too high and should not be too low.",
+            {},
+            "\"Found\" is the day you added a listing, not the day it went up, "
+            "so a week of searching makes the count rise. \"Came back\" is the "
+            "one to watch: delr saw that listing gone and then saw it again."
+        };
+
     case Topic::You:
         return {
             "You",
@@ -244,7 +259,7 @@ Guide guide_for(Topic t) {
 
 std::vector<Topic> guide_topics() {
     return {
-        Topic::Roster, Topic::Cases, Topic::You, Topic::Tunnel,
+        Topic::Roster, Topic::Cases, Topic::Trend, Topic::You, Topic::Tunnel,
         Topic::AddCase, Topic::Check, Topic::Compose, Topic::Teach,
         Topic::Paste, Topic::Reply, Topic::SaveProfile,
         Topic::Lifecycle,
@@ -255,6 +270,7 @@ const char* topic_name(Topic t) {
     switch (t) {
     case Topic::Roster:      return "roster";
     case Topic::Cases:       return "cases";
+    case Topic::Trend:       return "trend";
     case Topic::You:         return "you";
     case Topic::Tunnel:      return "tunnel";
     case Topic::AddCase:     return "add-case";

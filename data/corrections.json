@@ -11,7 +11,10 @@
     "basis 'company' means the company's own page was read on the reviewed date.",
     "'reported' means it was not, and source says who was believed instead.",
     "",
-    "These six were first flagged by github.com/gary23w/f-ck_data_brokers (MIT).",
+    "method 'closed' means there is nobody left to ask: the company says it has",
+    "shut down and takes no more requests.",
+    "",
+    "These were first flagged by github.com/gary23w/f-ck_data_brokers (MIT).",
     "The entries here were checked and written separately."
   ],
   "corrections": [
@@ -80,6 +83,17 @@
       "source": "https://qualfon.com/privacy-policy/",
       "reviewed": "2026-12-27",
       "why": "Its policy takes requests by this form or on (888) 380-2190. The filed address is for questions, agents' paperwork and Nevada opt-outs."
+    },
+    {
+      "broker_id": "explorium",
+      "replaces_email": "contact@explorium.ai",
+      "method": "closed",
+      "opt_out_email": "",
+      "opt_out_url": "",
+      "basis": "company",
+      "source": "https://www.explorium.ai/privacy/",
+      "reviewed": "2026-12-28",
+      "why": "Its privacy page says it ceases operations as of 31 December 2026, has deleted the data in its systems, and can no longer be sent deletion or opt-out requests."
     }
   ]
 }

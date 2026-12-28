@@ -83,6 +83,12 @@ std::string statute_due_extended(const Statute& s, const std::string& filed_iso)
     return date_add_days(filed_iso, s.respond_days + (s.extension_days > 0 ? s.extension_days : 0));
 }
 
+bool statute_provided_only(const Statute& s, const std::string& today) {
+    if (!s.provided_only) return false;
+    if (!date_valid(s.provided_only_until) || !date_valid(today)) return true;
+    return today < s.provided_only_until;      // ISO dates order as strings
+}
+
 std::vector<std::string> statutes_validate(const Statutes& s) {
     std::vector<std::string> problems;
     std::set<std::string> ids;
@@ -115,6 +121,13 @@ std::vector<std::string> statutes_validate(const Statutes& s) {
             problems.push_back(where + ": negative respond_days");
         if (st.extension_days < 0)
             problems.push_back(where + ": negative extension_days");
+
+        if (!st.provided_only_until.empty()) {
+            if (!date_valid(st.provided_only_until))
+                problems.push_back(where + ": provided_only_until is not a date");
+            if (!st.provided_only)
+                problems.push_back(where + ": provided_only_until without provided_only");
+        }
     }
     return problems;
 }
@@ -151,6 +164,8 @@ Statutes statutes_load(const std::string& file, std::string* error) {
         st.verification_allowed = e.value("verification_allowed", true);
         st.requires_residency_statement =
             e.value("requires_residency_statement", true);
+        st.provided_only       = e.value("provided_only", false);
+        st.provided_only_until = e.value("provided_only_until", "");
         st.notes = e.value("notes", "");
         out.push_back(std::move(st));
     }
@@ -171,6 +186,8 @@ bool statutes_save(const std::string& file, const Statutes& s) {
             {"extension_days", st.extension_days},
             {"verification_allowed",         st.verification_allowed},
             {"requires_residency_statement", st.requires_residency_statement},
+            {"provided_only",       st.provided_only},
+            {"provided_only_until", st.provided_only_until},
             {"notes",          st.notes},
         });
     }

@@ -20,7 +20,10 @@ std::vector<std::string> entry_problems(const Correction& c) {
     if (c.broker_id.empty())      p.push_back("empty broker_id");
     if (c.replaces_email.empty()) p.push_back("no replaces_email, so it could never expire");
 
-    if (c.method == Method::Web) {
+    if (c.closed) {
+        if (!c.opt_out_email.empty() || !c.opt_out_url.empty())
+            p.push_back("method 'closed' withdraws every channel, so it cannot give one");
+    } else if (c.method == Method::Web) {
         if (c.opt_out_url.rfind("https://", 0) != 0)
             p.push_back("method 'web' needs an https opt_out_url");
         if (!c.opt_out_email.empty())
@@ -31,7 +34,7 @@ std::vector<std::string> entry_problems(const Correction& c) {
         if (!c.opt_out_email.empty() && c.opt_out_email == c.replaces_email)
             p.push_back("replaces an address with itself");
     } else {
-        p.push_back("method must be 'web' or 'email'");
+        p.push_back("method must be 'web', 'email' or 'closed'");
     }
 
     if (c.basis == Basis::Unknown) p.push_back("basis must be 'company' or 'reported'");
@@ -76,7 +79,9 @@ Roster corrections_apply(const Roster& r, const Corrections& c, CorrectionReport
         }
         it->method        = k.method;
         it->opt_out_email = k.opt_out_email;   // empty for web, on purpose
-        if (!k.opt_out_url.empty()) it->opt_out_url = k.opt_out_url;
+        it->closed        = k.closed;
+        if (k.closed)                    it->opt_out_url.clear();
+        else if (!k.opt_out_url.empty()) it->opt_out_url = k.opt_out_url;
         if (rep) rep->applied.push_back(k.broker_id);
     }
     return out;
@@ -115,7 +120,9 @@ Corrections corrections_load(const std::string& file, std::string* error) {
             Correction k;
             k.broker_id      = e.value("broker_id", "");
             k.replaces_email = e.value("replaces_email", "");
-            k.method         = method_from(e.value("method", "unknown"));
+            const std::string how = e.value("method", "unknown");
+            k.closed         = how == "closed";
+            k.method         = method_from(how);
             k.opt_out_email  = e.value("opt_out_email", "");
             k.opt_out_url    = e.value("opt_out_url", "");
             k.basis          = basis_from(e.value("basis", "unknown"));

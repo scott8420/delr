@@ -130,7 +130,7 @@ void Shell::on_reload_roster() {
     while (auto* row = m_roster_list.get_row_at_index(0)) m_roster_list.remove(*row);
     for (const auto& b : m_roster) {
         auto* row = row_label(
-            b.name + "   [" + core::method_name(b.method) + "]" +
+            b.name + "   [" + (b.closed ? "closed" : core::method_name(b.method)) + "]" +
             (b.requires_id ? "  (photo ID)" : "") +
             (b.ca_registered ? "  (CA registered)" : ""));
         // What a person needs to know before they start: that a site wants a

@@ -2984,6 +2984,27 @@ int run() {
                       roster_find(first, "alpha")->opt_out_url,
               "an email correction with no url keeps the roster's");
 
+        Correction folded;
+        folded.broker_id = "alpha"; folded.replaces_email = filed; folded.closed = true;
+        folded.basis = Basis::Company; folded.source = "https://alpha.example/privacy";
+        folded.reviewed = "2026-12-28";
+        const Roster shut = corrections_apply(first, {folded});
+        const Broker* sa = roster_find(shut, "alpha");
+        check(corrections_validate({folded}).empty() && sa->closed &&
+                  sa->opt_out_email.empty() && sa->opt_out_url.empty() &&
+                  compose_channel(*sa) == Method::Unknown,
+              "a closed company keeps its row and loses every channel");
+        check(roster_validate(shut).empty(),
+              "which is not a roster problem, unlike a method nobody knows");
+        Correction halffolded = folded;
+        halffolded.opt_out_url = "https://alpha.example/form";
+        check(!corrections_validate({halffolded}).empty(),
+              "closed and still reachable is a contradiction");
+        const std::string rf = tmp_path("delr_selftest_closed.json");
+        check(roster_save(rf, shut) && roster_find(roster_load(rf), "alpha")->closed,
+              "and closed survives a round trip");
+        std::remove(rf.c_str());
+
         Correction ghost = web;
         ghost.broker_id = "nobody";
         CorrectionReport c4;
@@ -3768,6 +3789,24 @@ int run() {
         Statutes neg = t; neg[0].respond_days = -1;
         check(!statutes_validate(neg).empty(), "negative days are refused");
 
+        Statute given = ca;
+        given.provided_only = true;
+        check(!statute_provided_only(ca, "2026-12-31") &&
+                  statute_provided_only(given, "2026-12-31"),
+              "a right limited to provided data says so");
+        given.provided_only_until = "2027-01-01";
+        check(statute_provided_only(given, "2026-12-31") &&
+                  !statute_provided_only(given, "2027-01-01"),
+              "until the day the limit ends, and not on it");
+        check(statute_provided_only(given, "not-a-date"),
+              "and not knowing the date claims less, not more");
+        check(statutes_validate({given}).empty(), "a dated limit is a clean row");
+        Statute stray = ca; stray.provided_only_until = "2027-01-01";
+        Statute undated = given; undated.provided_only_until = "soon";
+        check(!statutes_validate({stray}).empty() && !statutes_validate({undated}).empty(),
+              "an end date with no limit, or that is no date, is refused");
+        t[0].provided_only = true; t[0].provided_only_until = "2027-01-01";
+
         const std::string f = tmp_path("delr_selftest_statutes.json");
         std::filesystem::remove(f);
         check(statutes_load(f).empty(),
@@ -3776,6 +3815,8 @@ int run() {
         Statutes back = statutes_load(f);
         check(back.size() == 2 && back[0].citation == ca.citation &&
                   back[1].short_name == "TIPA" && back[0].extension_days == 45 &&
+                  back[0].provided_only && back[0].provided_only_until == "2027-01-01" &&
+                  !back[1].provided_only &&
                   back[1].requires_residency_statement,
               "and round-trips -- what you save is what you load");
         std::filesystem::remove(f);
@@ -3937,6 +3978,19 @@ int run() {
               "and an unverified one cites nothing, because inventing one would be a bluff");
         check(request_has(named, Caution::NoCitation),
               "which the user is told, rather than left to notice");
+
+        // An act that reaches only what the user handed over, sent to a company
+        // that got it from somebody else.
+        Statute given = cited;
+        given.provided_only = true; given.provided_only_until = "2027-01-01";
+        Request part = compose_request(p, b, k, &given, "2026-12-31");
+        check(part.sendable && request_has(part, Caution::ProvidedDataOnly) &&
+                  part.body.find("obtained from someone other than me") != std::string::npos,
+              "a limited right is claimed for its part, and the rest is asked for");
+        Request whole = compose_request(p, b, k, &given, "2027-01-01");
+        check(!request_has(whole, Caution::ProvidedDataOnly) &&
+                  whole.body.find("someone other than me") == std::string::npos,
+              "and once the limit ends the whole request stands on the act");
     }
 
     std::printf("\nwhat the user has to know before they press send\n");
@@ -3959,6 +4013,13 @@ int run() {
         check(request_has(compose_request(p, phone, k, nullptr, "2026-03-01"),
                           Caution::ChannelNotComposable),
               "a telephone opt-out is not a letter and is not pretended into one");
+
+        Broker shut = mk("shut", Method::Unknown);
+        shut.closed = true;
+        Request late = compose_request(p, shut, k, nullptr, "2026-03-01");
+        check(!late.sendable && request_has(late, Caution::BrokerClosed) &&
+                  !request_has(late, Caution::NoChannel),
+              "a company that shut down is not a missing address, and nothing goes out");
 
         Profile nameless = p; nameless.full_name.clear();
         Request anon = compose_request(nameless, mk("spokeo", Method::Email), k,
@@ -4034,7 +4095,8 @@ int run() {
         for (Caution c : {Caution::NoName, Caution::NoChannel,
                           Caution::ChannelNotComposable, Caution::NoContactEmail,
                           Caution::NoResidency, Caution::NoStatute,
-                          Caution::NoCitation, Caution::WebFormOnly,
+                          Caution::NoCitation, Caution::ProvidedDataOnly,
+                          Caution::BrokerClosed, Caution::WebFormOnly,
                           Caution::RequiresId, Caution::FcraRegulated,
                           Caution::DropCovered, Caution::DropNotYours,
                           Caution::DisclosesExtra, Caution::UnverifiedListing}) {

@@ -54,7 +54,7 @@ std::vector<std::string> roster_validate(const Roster& r) {
 
         if (b.name.empty()) problems.push_back(where + ": empty name");
 
-        if (b.method == Method::Unknown)
+        if (b.method == Method::Unknown && !b.closed)
             problems.push_back(where + ": unknown opt-out method");
         if (b.method == Method::Web && b.opt_out_url.empty())
             problems.push_back(where + ": method 'web' with no opt_out_url");
@@ -115,6 +115,7 @@ Roster roster_load(const std::string& file, std::string* error) {
         b.ca_registered  = e.value("ca_registered", false);
         b.fcra_regulated = e.value("fcra_regulated", false);
         b.collects_geo   = e.value("collects_geo", false);
+        b.closed         = e.value("closed", false);
         b.notes         = e.value("notes", "");
         out.push_back(std::move(b));
     }
@@ -139,6 +140,8 @@ bool roster_save(const std::string& file, const Roster& r) {
             {"collects_geo",   b.collects_geo},
             {"notes",         b.notes},
         });
+        // Written only when true: it is false on every row a registry files.
+        if (b.closed) arr.back()["closed"] = true;
     }
     json j;
     j["version"] = 1;

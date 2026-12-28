@@ -99,12 +99,14 @@ enum class Caution {
     NoName,               // the profile has no name; the request cannot identify anyone
     NoChannel,            // the roster holds no address of any kind for this broker
     ChannelNotComposable, // the declared method is a phone call
+    BrokerClosed,         // the company has shut down; nobody is left to ask
 
     // ── The request goes, but weaker than it could ───────────────────────────
     NoContactEmail,       // no reply address: they cannot answer you
     NoResidency,          // the profile does not say where you live
     NoStatute,            // no law for that place: this is a courtesy request
     NoCitation,           // a law, but nobody has verified a section number
+    ProvidedDataOnly,     // a law, but it reaches only data the user gave them
 
     // ── About the broker, and each changes what to expect back ───────────────
     WebFormOnly,          // paste it into their form; there may be no free-text box
@@ -126,7 +128,7 @@ const char* caution_name(Caution c);
 // the core.
 const char* caution_text(Caution c);
 
-// True for the three that mean nothing can go out. A window greys the button
+// True for the four that mean nothing can go out. A window greys the button
 // on these and only these; the rest are things to read, not to fix.
 bool caution_blocking(Caution c);
 

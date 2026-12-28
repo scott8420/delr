@@ -59,7 +59,8 @@ one is a fact they did not have before you asked them to hold less.
 **What you can demand depends on where you live.** Most US states grant no
 deletion right at all. Where delr has the law on file it names it and states
 the deadline; where it does not, the request asks under the broker's own posted
-policy and says so. It will not cite a statute you cannot invoke -- a bluff is
+policy and says so. Some laws cover only what you gave a company yourself, and
+then the request says which part rests on the law. It will not cite a statute you cannot invoke -- a bluff is
 checkable in thirty seconds by the desk that reads it.
 
 **Your profile is a search key, not a submission.** delr needs to know what a
@@ -105,7 +106,7 @@ or annotated survives.
 
 Some filed addresses are the wrong place to ask. `data/corrections.json` holds
 the right ones, each with the page it was read on, and is laid over the roster
-when it loads. It is a separate file because an import takes contact details
+when it loads. A company that has shut down is marked closed there. It is a separate file because an import takes contact details
 from the registry and would undo a fix made in `brokers.json`. The import
 reports any correction whose filed address has since changed.
 

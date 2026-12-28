@@ -53,7 +53,12 @@ struct Correction {
     std::string broker_id;        // -> Broker::id
     std::string replaces_email;   // the filed address this was written against
 
-    Method      method = Method::Unknown;   // Web or Email
+    // The company has shut down: "method": "closed" in the file. Withdraws every
+    // channel. It expires like any other correction, so a company that files a
+    // new address is back in business as far as delr is concerned.
+    bool        closed = false;
+
+    Method      method = Method::Unknown;   // Web or Email; unused when closed
     std::string opt_out_email;    // for Email
     std::string opt_out_url;      // for Web; for Email, empty keeps the roster's
 

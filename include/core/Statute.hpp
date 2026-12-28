@@ -34,16 +34,15 @@
 // The same rule runs one level deeper, at the field. `citation` may be empty
 // on a row that is otherwise real, and an empty citation means the letter
 // names the act and stops -- it does not invent a section number. Which is
-// the honest state of the seed file today: see `data/statutes.json`.
+// how a row ships until somebody has read its section: see `data/statutes.json`.
 //
 // ── This file is CONTENT, and content is not a session ───────────────────────
 //
 // RULES: "distinguish code from content ... projecting those as sessions is a
 // lie." The pump below is code and it is done when it compiles. The rows are
 // research -- somebody reading a statute, or a lawyer -- and no number of
-// sessions produces them. The seed ships with the deadlines, which are the
-// part this app acts on, and with the citations mostly blank, which is the
-// part a stranger acts on.
+// sessions produces them. A row may ship with its deadlines, which are the part
+// this app acts on, before its citation, which is the part a stranger acts on.
 //
 // GTK-free and headless-testable. The caller resolves the path (the seam).
 // Encode and decode live in one file so a write cannot skew from its read.
@@ -112,6 +111,16 @@ struct Statute {
     // with a shrug. Where true, the composer states it.
     bool requires_residency_statement = true;
 
+    // Some of these rights reach only data the consumer GAVE the business. A
+    // broker mostly holds data it got from somebody else, so a letter that
+    // rests entirely on such an act claims more than the act grants. Where
+    // true, the composer says which part of the request stands on what.
+    bool provided_only = false;
+
+    // The date that limit ends, when a change is already enacted. Empty means
+    // no end is known. Ask `statute_provided_only`, not these two fields.
+    std::string provided_only_until;
+
     std::string notes;
 };
 
@@ -135,6 +144,10 @@ std::string statute_due(const Statute& s, const std::string& filed_iso);
 // The deadline including an extension the business claimed. Same rules.
 std::string statute_due_extended(const Statute& s, const std::string& filed_iso);
 
+// Whether the row's right is limited to provided data on `today`. An unusable
+// `today` keeps the limit: claiming less is the safe side of not knowing.
+bool statute_provided_only(const Statute& s, const std::string& today);
+
 // Validation -- one list, N consumers, so the list itself is guarded:
 //   - id present and unique
 //   - jurisdiction present and well-formed, and NOT duplicated: two rows for
@@ -142,6 +155,7 @@ std::string statute_due_extended(const Statute& s, const std::string& filed_iso)
 //     law a person is invoking is worse than having no row at all
 //   - name present -- a row that cannot be named cannot be cited
 //   - respond_days and extension_days >= 0
+//   - provided_only_until, when present, a real date on a provided_only row
 std::vector<std::string> statutes_validate(const Statutes& s);
 
 // Persistence pump -- encode + decode adjacent so they cannot drift.

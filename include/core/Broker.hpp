@@ -90,6 +90,11 @@ struct Broker {
     bool        fcra_regulated = false;
     bool        collects_geo   = false;
 
+    // The company says it has shut down and takes no more requests. Kept in the
+    // roster rather than dropped, because a case may already point at it. Set
+    // by `core/Corrections`; a closed broker has no opt-out channel at all.
+    bool        closed         = false;
+
     std::string notes;
 };
 

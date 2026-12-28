@@ -39,10 +39,12 @@ const char* caution_name(Caution c) {
         case Caution::NoName:               return "no-name";
         case Caution::NoChannel:            return "no-channel";
         case Caution::ChannelNotComposable: return "channel-not-composable";
+        case Caution::BrokerClosed:         return "broker-closed";
         case Caution::NoContactEmail:       return "no-contact-email";
         case Caution::NoResidency:          return "no-residency";
         case Caution::NoStatute:            return "no-statute";
         case Caution::NoCitation:           return "no-citation";
+        case Caution::ProvidedDataOnly:     return "provided-data-only";
         case Caution::WebFormOnly:          return "web-form-only";
         case Caution::RequiresId:           return "requires-id";
         case Caution::FcraRegulated:        return "fcra-regulated";
@@ -67,6 +69,10 @@ const char* caution_text(Caution c) {
             return "This broker takes opt-outs by telephone. A letter is not a "
                    "phone call, and delr will not pretend otherwise — the text "
                    "below is a script at best.";
+        case Caution::BrokerClosed:
+            return "This company says it has shut down and no longer takes "
+                   "requests. There is nobody left to ask, so there is nothing "
+                   "to send.";
         case Caution::NoContactEmail:
             return "Your profile has no contact address, so there is nowhere "
                    "for them to reply. A request nobody can answer is a request "
@@ -84,6 +90,11 @@ const char* caution_text(Caution c) {
             return "The request names the act but cites no section number, "
                    "because nobody has verified one for this jurisdiction yet. "
                    "Naming it is honest; inventing a section would not be.";
+        case Caution::ProvidedDataOnly:
+            return "The deletion law where you live covers only information you "
+                   "gave the company yourself. A data broker usually got yours "
+                   "from somebody else and may lawfully decline that part. The "
+                   "request says so, and asks for the rest under their policy.";
         case Caution::WebFormOnly:
             return "This broker takes requests through a web form. The text "
                    "below is what to paste into it — expect the form to ask for "
@@ -120,7 +131,7 @@ const char* caution_text(Caution c) {
 
 bool caution_blocking(Caution c) {
     return c == Caution::NoName || c == Caution::NoChannel ||
-           c == Caution::ChannelNotComposable;
+           c == Caution::ChannelNotComposable || c == Caution::BrokerClosed;
 }
 
 bool options_disclose_extra(const ComposeOptions& o) {
@@ -181,7 +192,10 @@ Request compose_request(const Profile& p, const Broker& b, const Case& k,
 
     if (r.channel == Method::Web)                       add(r.cautions, Caution::WebFormOnly);
     if (r.channel == Method::Phone)                     add(r.cautions, Caution::ChannelNotComposable);
-    if (r.channel == Method::Postal ||
+    // Instead of NoChannel, not beside it: "until one is added" would send the
+    // user looking for an address that no longer has anybody behind it.
+    if (b.closed)                                       add(r.cautions, Caution::BrokerClosed);
+    else if (r.channel == Method::Postal ||
         r.channel == Method::Drop  ||
         r.channel == Method::Unknown)                   add(r.cautions, Caution::NoChannel);
 
@@ -199,6 +213,8 @@ Request compose_request(const Profile& p, const Broker& b, const Case& k,
     if (p.residency.empty()) add(r.cautions, Caution::NoResidency);
     if (!law)                add(r.cautions, Caution::NoStatute);
     else if (law->citation.empty()) add(r.cautions, Caution::NoCitation);
+    if (law && statute_provided_only(*law, today))
+        add(r.cautions, Caution::ProvidedDataOnly);
 
     if (options_disclose_extra(opt)) add(r.cautions, Caution::DisclosesExtra);
 
@@ -268,7 +284,13 @@ Request compose_request(const Profile& p, const Broker& b, const Case& k,
             body += "I am a resident of " + jurisdiction_region(p.residency) + ". ";
         body += "I make this request under the " + law->name;
         if (!law->citation.empty()) body += " (" + law->citation + ")";
-        body += ".\n";
+        body += ".";
+        if (statute_provided_only(*law, today))
+            body += " For any information you obtained from someone other than "
+                    "me, which that act may not reach, I ask for the same "
+                    "deletion under your published privacy policy and opt-out "
+                    "procedure.";
+        body += "\n";
     } else {
         // No law, and the letter says what it is instead of dressing up.
         body += "I make this request under your published privacy policy and "

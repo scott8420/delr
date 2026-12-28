@@ -79,6 +79,7 @@ enum class Topic {
     Check,       // fetch the page and judge it
     Compose,     // draft the request
     Teach,       // tell delr how to read a page
+    Paste,       // judge a page the user copied
     Reply,       // record what came back
     SaveProfile, // write the profile to disk
 

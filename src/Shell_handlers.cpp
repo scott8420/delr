@@ -251,7 +251,10 @@ std::string Shell::case_row_text(const core::Case& k) const {
     // against. One clean absence is an event and two is a pattern, and a row
     // that shows only "not found" hides which of those this is.
     if (k.clean_absences > 0)
-        line += "  [" + std::to_string(k.clean_absences) + " clean]";
+        line += "  [" + std::to_string(k.clean_absences) + " clean" +
+                (k.pasted_absences > 0
+                     ? ", " + std::to_string(k.pasted_absences) + " pasted"
+                     : "") + "]";
     if (!k.next_check.empty()) line += "   due " + k.next_check;
     line += "   " + host;
     return line;
@@ -306,6 +309,7 @@ void Shell::on_reload_cases() {
     // one -- or failed to, if the case it remembered is gone.
     refresh_compose_button();
     refresh_teach_button();
+    refresh_paste_button();
     refresh_reply_button();
 
     if (!err.empty()) {
@@ -510,6 +514,7 @@ void Shell::on_case_selected() {
     refresh_check_button();
     refresh_compose_button();
     refresh_teach_button();
+    refresh_paste_button();
     refresh_reply_button();
 }
 
@@ -688,6 +693,99 @@ void Shell::on_rule_taught(core::PageRule p) {
               "-- run one to see what it says." +
         (core::rules_find(m_rules, p.broker_id) ? ""
              : "  (It did not come back out of the file, though -- see the log.)"));
+}
+
+// ── A pasted page ────────────────────────────────────────────────────────────
+// The check for a site that turns delr's fetch away. Nothing leaves this
+// machine, so it is a handler and not work.
+
+void Shell::refresh_paste_button() {
+    const core::PageRule* rule = nullptr;
+    bool selected = false;
+    if (auto* row = m_cases_list.get_selected_row()) {
+        const int i = row->get_index();
+        if (i >= 0 && static_cast<std::size_t>(i) < m_caseload.size()) {
+            selected = true;
+            rule = core::rules_find(
+                m_rules, m_caseload[static_cast<std::size_t>(i)].broker_id);
+        }
+    }
+    const bool readable = rule && core::rule_verifiable(rule);
+    if (m_paste_action) m_paste_action->set_enabled(readable);
+
+    m_paste_button.set_tooltip_text(
+        readable    ? "Paste the listing's page from your browser and delr will "
+                      "read it. Nothing is sent."
+        : !selected ? "Pick a case below first."
+        : rule      ? "This broker publishes no page to check."
+                    : "delr can't read this broker's page yet. Use “Teach the "
+                      "page” first.");
+}
+
+void Shell::on_paste() {
+    auto* row = m_cases_list.get_selected_row();
+    if (!row) return;
+    const int i = row->get_index();
+    if (i < 0 || static_cast<std::size_t>(i) >= m_caseload.size()) return;
+    const core::Case& k = m_caseload[static_cast<std::size_t>(i)];
+
+    const core::PageRule* rule = core::rules_find(m_rules, k.broker_id);
+    if (!rule) return;
+    const core::Broker* b = core::roster_find(m_roster, k.broker_id);
+    m_paste_dialog.open(*this, b ? b->name : k.broker_id, k, *rule,
+                        core::needles_for(m_profile), today());
+}
+
+void Shell::on_page_pasted(std::string case_id, core::PageVerdict v) {
+    if (!core::pasted_verdict_counts(v)) return;
+    auto lg = log::get(log::Area::Cases);
+
+    // By id, not by the index the window was opened from. Same reasoning as
+    // `on_check_done`.
+    std::size_t at = m_caseload.size();
+    for (std::size_t i = 0; i < m_caseload.size(); ++i)
+        if (m_caseload[i].id == case_id) { at = i; break; }
+    if (at == m_caseload.size()) {
+        m_check_state.set_text(
+            "That case is no longer in the caseload, so nothing was recorded.");
+        return;
+    }
+
+    const auto* b = core::roster_find(m_roster, m_caseload[at].broker_id);
+    const std::string who = b ? b->name : m_caseload[at].broker_id;
+    const int recheck = b ? b->recheck_days : 45;
+
+    const core::Status was = m_caseload[at].status;
+    const int had = m_caseload[at].clean_absences;
+    m_caseload[at] = core::apply_pasted(m_caseload[at], v, today(), recheck);
+
+    core::Entry e = core::entry_pasted(m_caseload[at], today());
+    bool kept = record_entry(e);
+
+    std::string news;
+    if (v == core::PageVerdict::Absent && m_caseload[at].clean_absences == had)
+        news = "  That is the same day as the last look, so it does not count "
+               "as a second one.";
+    settle_case(at, was, recheck, news, kept);
+
+    if (lg) lg->info("pasted: case:{} {} -> {}", case_id,
+                     core::page_verdict_name(v),
+                     core::outcome_name(m_caseload[at].outcome));
+
+    const std::string file = cases_file();
+    std::error_code ec;
+    std::filesystem::create_directories(Glib::path_get_dirname(file), ec);
+    const std::string said = core::pasted_verdict_text(v);
+    if (!core::caseload_save(file, m_caseload)) {
+        if (lg) lg->error("pasted: save failed");
+        m_check_state.set_text(who + ": " + said +
+                               "  This result could NOT be saved — see the log.");
+        return;
+    }
+
+    on_reload_cases();
+    m_check_state.set_text(who + ": " + said + news +
+        (kept ? "" : "  (The history could not be written — see the log.)"));
 }
 
 // ── Filing ───────────────────────────────────────────────────────────────────

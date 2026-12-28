@@ -71,6 +71,14 @@ a decade of accretion, and the address from three moves ago is often the one tha
 finds you. delr asks for a birth *year* and not a date of birth, because a year
 disambiguates you from the other person with your name and that is the whole job.
 
+**Some sites refuse every program.** For those, open the listing in your own
+browser, copy the page, and use "Check a pasted page". delr reads it with the
+same rule it would use on a page it fetched, but it cannot see where the page
+came from, so a pasted look counts for less: only the site's own "nothing here"
+wording counts as gone, two pastes in a day are one look, and a broker's claim
+never stands in for one of the two looks a removal needs. A case closed this way
+is marked `page-pasted`, never `self-verified`.
+
 ## Build
 
 ```
@@ -131,10 +139,11 @@ Stub. What exists and is exercised:
 | Recording your no-tunnel baseline -- your own address AND who answers your lookups | `src/net/Observer.cpp` | exercised (its refusals); one real request |
 | Page rules loaded and validated against the roster -- shipped merged with authored | `src/Shell_handlers.cpp` | exercised |
 | The teaching window: paste a page, click phrases, watch the rule work | `include/TeachDialog.hpp`, `src/TeachDialog.cpp` | compiles; **unverified visually** |
+| Checking a page you pasted, for sites that refuse the fetch | `include/PasteDialog.hpp`, `src/PasteDialog.cpp`, `src/core/PageRules.cpp` | exercised |
 | The check, wired to a button: preflight, fetch, read the page, record it | `src/Shell_work.cpp` | compiles; **unverified visually** |
 | The maintenance queue -- listings fetched and not readable | `src/Shell_handlers.cpp` | compiles; **unverified visually** |
 | Follows the desktop light/dark preference | `include/Appearance.hpp`, `src/Appearance.cpp` | working |
-| Core checks (`delr --selftest`) | `src/selftest.cpp` | 1080 pass / 0 fail, run on demand |
+| Core checks (`delr --selftest`) | `src/selftest.cpp` | 1212 pass / 0 fail, run on demand |
 | One real preflight, printing no addresses (`delr --netcheck [wg0]`) | `src/netcheck.cpp` | works, against the saved policy or an ad-hoc one |
 | Tunnel settings: interface, lookups, proxy, trusted exits, baseline, preflight | `include/EgressDialog.hpp`, `src/EgressDialog.cpp` | compiles; **unverified visually** |
 | App shell, sidebar + stack, roster page | `src/Shell*.cpp` | compiles; **unverified visually** |

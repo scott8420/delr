@@ -103,6 +103,12 @@ namespace delr::core {
 enum class Kind {
     Opened,   // a case entered the caseload
     Checked,  // a fetch ran and was judged -- carries outcome and reason
+    // A page the user pasted was judged -- carries outcome. Its own kind and
+    // not a `Checked` with a flag, because "a fetch ran" is what `Checked`
+    // SAYS, and an older delr reading a flag it does not know would report a
+    // visit to the broker that never happened. As a kind, it hands the row back
+    // unread instead.
+    Pasted,
     Declined, // NO fetch was attempted, and why -- carries reason
     Changed,  // the case's standing moved -- carries from, to, provenance
     // The user says they sent the request -- carries the channel it went out
@@ -216,6 +222,9 @@ Entry entry_opened(const Case& k, const std::string& today);
 // The check that ran. `outcome`/`reason` are read off the case.
 Entry entry_checked(const Case& k, const std::string& today);
 
+// A pasted page that was judged. Same rule: the outcome is read off the case.
+Entry entry_pasted(const Case& k, const std::string& today);
+
 // The check that did NOT run: an egress refusal, a funnel-only rule, anything
 // where nothing left this machine. A separate kind rather than a Checked with
 // a sad reason, because the difference is whether the broker was contacted at
@@ -294,7 +303,9 @@ const Entry* journal_last_reply(const Journal& j, const std::string& case_id);
 // clock it was entitled to lengthen. Fail closed applies to their rights too.
 bool journal_extension_claimed(const Journal& j, const std::string& case_id);
 
-// The first Checked entry strictly after `iso` whose outcome was `o`, or null.
+// The first Checked or Pasted entry on or after `iso` whose outcome was `o`, or
+// null. A pasted page counts: it is delr's reading of the broker's own page, and
+// the listing being on it answers the question below either way.
 //
 // Exists for one question and it is the one this program was built to ask:
 // after a broker SAID the record was gone, did we go and look, and was it
@@ -315,7 +326,8 @@ const Entry* journal_checked_after(const Journal& j, const std::string& case_id,
 // changing exits, or knowing the wall is `ClientBlocked` and therefore ours to
 // fix and not worth them touching at all.
 //
-// A run is broken by any Checked that was not a wall. `Declined` does NOT
+// A run is broken by any Checked that was not a wall. `Pasted` does not break
+// it: a browser getting through says nothing about whether delr would. `Declined` does NOT
 // break it and does not extend it either: our own tunnel being down is not
 // evidence about the broker, the same reason `apply_egress_refusal` leaves the
 // failure streak alone.
@@ -334,7 +346,8 @@ bool reason_is_wall(Reason r);
 struct Tally {
     int checked   = 0;  // fetches that ran and were judged
     int declined  = 0;  // acts where nothing left this machine
-    int clean     = 0;  // Listed or NotFound -- we could actually see
+    int pasted    = 0;  // pages the user pasted. Not fetches, not in `checked`
+    int clean     = 0;  // fetches that read Listed or NotFound -- we could see
     int walled    = 0;  // refused by the far end
     int ours      = 0;  // NoRule, PageUnreadable, NoTunnel -- our bugs
 };
@@ -353,6 +366,7 @@ Tally journal_tally(const Journal& j, const std::string& case_id = "");
 //   - case_id present on every kind (all four are about a case today)
 //   - Checked carries an outcome other than Never
 //   - Indeterminate carries a reason; every other outcome carries none
+//   - Pasted carries Listed or NotFound, and no reason
 //   - Declined carries a reason
 //   - Changed carries a real transition (from != to)
 //   - Filed carries a channel, and carries no outcome

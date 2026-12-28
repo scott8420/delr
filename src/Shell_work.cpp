@@ -248,6 +248,62 @@ void Shell::start_check(const core::Case& k) {
     });
 }
 
+// ── After a look ─────────────────────────────────────────────────────────────
+// Shared by the fetch and the paste, so what a sighting or an absence leads to
+// cannot depend on which of them produced it.
+void Shell::settle_case(std::size_t at, core::Status was, int recheck,
+                        std::string& news, bool& kept) {
+    auto lg = log::get(log::Area::Cases);
+    const std::string case_id = m_caseload[at].id;
+
+    const core::Promotion prom = core::promotion_for(m_caseload[at]);
+    if (prom == core::Promotion::Removed) {
+        m_caseload[at] = core::apply_promotion(m_caseload[at]);
+        news += m_caseload[at].provenance == core::Provenance::PagePasted
+                    ? "  Believed removed — in part or in whole on pages you "
+                      "pasted, and marked that way."
+                    : "  Believed removed — on our own fetch of the live page, "
+                      "not on anyone's claim.";
+        // A second line, not an amended first one. The check that triggered
+        // this is already on the record and does not get rewritten to say it
+        // meant more than it said at the time.
+        core::Entry e = core::entry_changed(m_caseload[at], was,
+                                            m_caseload[at].status, today());
+        if (!record_entry(e)) kept = false;
+    } else if (prom == core::Promotion::Returned) {
+        // The event the whole app exists to catch. Two rows, never an edit:
+        // the old case ends at Relisted and a successor opens, and
+        // `caseload_record_return` does both halves in one call because a
+        // successor without a closed predecessor counts one listing twice.
+        std::string fresh_id;
+        if (core::caseload_record_return(m_caseload, case_id, today(),
+                                         recheck, &fresh_id)) {
+            news += "  It is back. The old case is closed as relisted and " +
+                   fresh_id + " has been opened in its place.";
+            if (lg) lg->warn("check: {} relisted, successor {}",
+                             case_id, fresh_id);
+
+            // The event this app exists to catch, and therefore the one entry
+            // in the file that most needs to be there. Two caseload rows, ONE
+            // journal line -- a relist is a single event about two cases, and
+            // `other_id` is what keeps it from being counted twice.
+            const core::Case* closed = core::caseload_find(m_caseload, case_id);
+            if (closed) {
+                core::Entry e = core::entry_changed(*closed, was,
+                                                    core::Status::Relisted,
+                                                    today(), fresh_id);
+                if (!record_entry(e)) kept = false;
+            }
+            // The successor's own history starts here, so its first line is
+            // not a check against a case the file has never seen opened.
+            if (const core::Case* fresh = core::caseload_find(m_caseload, fresh_id)) {
+                core::Entry o = core::entry_opened(*fresh, today());
+                if (!record_entry(o)) kept = false;
+            }
+        }
+    }
+}
+
 // ── What came back ───────────────────────────────────────────────────────────
 void Shell::on_check_done() {
     m_checking = false;
@@ -326,49 +382,7 @@ void Shell::on_check_done() {
     }
 
     std::string news;
-    const core::Promotion prom = core::promotion_for(m_caseload[at]);
-    if (prom == core::Promotion::Removed) {
-        m_caseload[at] = core::apply_promotion(m_caseload[at]);
-        news = "  Believed removed — on our own fetch of the live page, not on "
-               "anyone's claim.";
-        // A second line, not an amended first one. The check that triggered
-        // this is already on the record and does not get rewritten to say it
-        // meant more than it said at the time.
-        core::Entry e = core::entry_changed(m_caseload[at], was,
-                                            m_caseload[at].status, today());
-        if (!record_entry(e)) kept = false;
-    } else if (prom == core::Promotion::Returned) {
-        // The event the whole app exists to catch. Two rows, never an edit:
-        // the old case ends at Relisted and a successor opens, and
-        // `caseload_record_return` does both halves in one call because a
-        // successor without a closed predecessor counts one listing twice.
-        std::string fresh_id;
-        if (core::caseload_record_return(m_caseload, m_job_case_id, today(),
-                                         recheck, &fresh_id)) {
-            news = "  It is back. The old case is closed as relisted and " +
-                   fresh_id + " has been opened in its place.";
-            if (lg) lg->warn("check: {} relisted, successor {}",
-                             m_job_case_id, fresh_id);
-
-            // The event this app exists to catch, and therefore the one entry
-            // in the file that most needs to be there. Two caseload rows, ONE
-            // journal line -- a relist is a single event about two cases, and
-            // `other_id` is what keeps it from being counted twice.
-            const core::Case* closed = core::caseload_find(m_caseload, m_job_case_id);
-            if (closed) {
-                core::Entry e = core::entry_changed(*closed, was,
-                                                    core::Status::Relisted,
-                                                    today(), fresh_id);
-                if (!record_entry(e)) kept = false;
-            }
-            // The successor's own history starts here, so its first line is
-            // not a check against a case the file has never seen opened.
-            if (const core::Case* fresh = core::caseload_find(m_caseload, fresh_id)) {
-                core::Entry o = core::entry_opened(*fresh, today());
-                if (!record_entry(o)) kept = false;
-            }
-        }
-    }
+    settle_case(at, was, recheck, news, kept);
 
     // The log gets an id, a named verdict and an outcome. No url, no page, no
     // address -- `egress_log_ref` and the *_name functions are the only things
@@ -422,7 +436,8 @@ void Shell::on_check_done() {
                       " day" + (days == 1 ? "" : "s") + ", since " + since + ".";
             if (m_caseload[at].reason == core::Reason::ClientBlocked)
                 history += "  That is ours to fix, not yours — changing exits "
-                           "will not help.";
+                           "will not help. You can still open the listing in "
+                           "your browser and use “Check a pasted page”.";
             else if (m_caseload[at].reason == core::Reason::EgressBlocked)
                 history += "  A different exit, or a different city, is the "
                            "thing to try.";

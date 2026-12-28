@@ -46,6 +46,7 @@ const char* provenance_name(Provenance p) {
         case Provenance::None:          return "none";
         case Provenance::BrokerClaim:   return "broker-claim";
         case Provenance::PlatformClaim: return "platform-claim";
+        case Provenance::PagePasted:    return "page-pasted";
         case Provenance::SelfVerified:  return "self-verified";
     }
     return "none";
@@ -54,6 +55,7 @@ const char* provenance_name(Provenance p) {
 Provenance provenance_from(const std::string& s) {
     if (s == "broker-claim")   return Provenance::BrokerClaim;
     if (s == "platform-claim") return Provenance::PlatformClaim;
+    if (s == "page-pasted")    return Provenance::PagePasted;
     if (s == "self-verified")  return Provenance::SelfVerified;
     return Provenance::None;
 }
@@ -341,7 +343,7 @@ Case apply_check(const Case& c, Outcome o, Reason r,
     // The other streak moves the other way: a clean absence is evidence toward
     // "gone", and one sighting wipes it out entirely.
     if (o == Outcome::NotFound) ++n.clean_absences;
-    else                        n.clean_absences = 0;
+    else                        n.clean_absences = n.pasted_absences = 0;
     if (date_valid(today)) {
         n.last_verified = today;
         n.next_check    = date_add_days(today, recheck_days);
@@ -446,7 +448,7 @@ Promotion promotion_for(const Case& c, const PromotionRule& r) {
     if (c.last_verified.empty()) return Promotion::None;
 
     int needed = r.clean_absences_required;
-    if (r.claim_counts_as_one &&
+    if (r.claim_counts_as_one && c.pasted_absences == 0 &&
         (c.provenance == Provenance::BrokerClaim || c.provenance == Provenance::PlatformClaim))
         --needed;
     if (needed < 1) needed = 1;   // never zero: something has to have been seen
@@ -461,7 +463,10 @@ Case apply_promotion(const Case& c, const PromotionRule& r) {
     // Not BrokerClaim, whatever was there before: we fetched the live page and
     // it was gone. That is the strongest evidence in the schema and it is ours,
     // and overwriting a claim with it is the entire point of the app.
-    n.provenance = Provenance::SelfVerified;
+    // Unless part of what we read was pasted. One pasted page in the streak is
+    // enough to say so: a chain is described by its weakest link.
+    n.provenance = c.pasted_absences > 0 ? Provenance::PagePasted
+                                         : Provenance::SelfVerified;
     return n;
 }
 
@@ -543,6 +548,8 @@ std::vector<std::string> caseload_validate(const Caseload& c) {
             problems.push_back(ref + ": removed without a provenance");
         if (k.provenance == Provenance::SelfVerified && k.last_verified.empty())
             problems.push_back(ref + ": self-verified without a last_verified date");
+        if (k.provenance == Provenance::PagePasted && k.last_verified.empty())
+            problems.push_back(ref + ": page-pasted without a last_verified date");
         if (k.status == Status::Requested && k.requested.empty())
             problems.push_back(ref + ": requested without a requested date");
         // You cannot be refused something you never asked for. Same invariant
@@ -555,6 +562,8 @@ std::vector<std::string> caseload_validate(const Caseload& c) {
             problems.push_back(ref + ": negative consecutive_failures");
         if (k.clean_absences < 0)
             problems.push_back(ref + ": negative clean_absences");
+        else if (k.pasted_absences < 0 || k.pasted_absences > k.clean_absences)
+            problems.push_back(ref + ": pasted_absences outside clean_absences");
         if (!k.supersedes.empty() && k.supersedes == k.id)
             problems.push_back(ref + ": supersedes itself");
     }
@@ -605,6 +614,7 @@ Caseload caseload_load(const std::string& file, std::string* error) {
         k.next_check    = e.value("next_check", "");
         k.consecutive_failures = e.value("consecutive_failures", 0);
         k.clean_absences       = e.value("clean_absences", 0);
+        k.pasted_absences      = e.value("pasted_absences", 0);
         k.supersedes = e.value("supersedes", "");
         k.note       = e.value("note", "");
         if (e.contains("exposes") && e["exposes"].is_array())
@@ -635,6 +645,7 @@ bool caseload_save(const std::string& file, const Caseload& c) {
             {"next_check",    k.next_check},
             {"consecutive_failures", k.consecutive_failures},
             {"clean_absences",       k.clean_absences},
+            {"pasted_absences",      k.pasted_absences},
             {"exposes",    fields},
             {"supersedes", k.supersedes},
             {"note",       k.note},

@@ -656,6 +656,66 @@ Case apply_page_verdict(const Case& c, PageVerdict v, const std::string& today,
     return n;
 }
 
+bool pasted_verdict_counts(PageVerdict v) {
+    return v == PageVerdict::Present || v == PageVerdict::Absent;
+}
+
+const char* pasted_verdict_text(PageVerdict v) {
+    switch (v) {
+        case PageVerdict::Present:
+            return "This page says the listing is still there.";
+        case PageVerdict::Absent:
+            return "This page says there is nothing there.";
+        case PageVerdict::NeedleAbsent:
+            return "This is the right site, but your details are not on the page "
+                   "and it does not say the listing is gone. It may be a "
+                   "different page of the site, so delr will not count it.";
+        case PageVerdict::Unfingerprinted:
+            return "This does not look like this broker's page. Copy the whole "
+                   "page, or teach delr the page again if the site has changed.";
+        case PageVerdict::Ambiguous:
+            return "This page matches both \"still there\" and \"gone\", so the "
+                   "rule for this broker needs teaching again.";
+        case PageVerdict::Silent:
+            return "This is the right site, but nothing on the page says whether "
+                   "the listing is there. Copy the whole page, or teach delr the "
+                   "page again.";
+        case PageVerdict::Empty:
+            return "There is no readable text in that.";
+        case PageVerdict::NoNeedles:
+            return "This broker's pages are about one person each, so delr needs "
+                   "your details to tell whose page this is. Fill in the You "
+                   "page first.";
+        case PageVerdict::NoRule:
+            return "delr has not been taught to read this broker's page yet.";
+        default:
+            // The rest describe a fetch, or a broker with no page. The one that
+            // can reach here is FunnelOnly, and its own sentence is right.
+            return page_verdict_text(v);
+    }
+}
+
+Case apply_pasted(const Case& c, PageVerdict v, const std::string& today,
+                  int recheck_days) {
+    if (!pasted_verdict_counts(v) || !date_valid(today)) return c;
+
+    const PageOutcome o = page_outcome(v);
+    Case n = apply_check(c, o.outcome, o.reason, today, recheck_days);
+    n.consecutive_failures = c.consecutive_failures;
+
+    if (v == PageVerdict::Absent) {
+        // One look a day. `last_verified` moves only on a clean look, so with a
+        // streak running it is the date of the absence before this one. `<=`
+        // and not `==`: a clock set backwards is not a new day either.
+        const bool same_day = c.clean_absences > 0 &&
+                              date_valid(c.last_verified) &&
+                              date_compare(today, c.last_verified) <= 0;
+        if (same_day) n.clean_absences = c.clean_absences;
+        else          ++n.pasted_absences;
+    }
+    return n;
+}
+
 std::vector<const Case*> caseload_walled(const Caseload& c) {
     std::vector<const Case*> out;
     for (const Case& k : c) {

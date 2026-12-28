@@ -268,6 +268,37 @@ void Shell::start_check(const core::Case& k, bool unattended) {
     });
 }
 
+// ── After a look ─────────────────────────────────────────────────────────────
+// Shared by the fetch and the paste, so what a sighting or an absence leads to
+// cannot depend on which of them produced it.
+void Shell::settle_case(std::size_t at, core::Status was, int recheck,
+                        std::string& news, bool& kept) {
+    const std::string case_id = m_caseload[at].id;
+    core::Landing landed =
+        core::land_belief(m_caseload, case_id, was, today(), recheck);
+    for (core::Entry& e : landed.entries)
+        if (!record_entry(e)) kept = false;
+    report_landing(landed, case_id, news);
+}
+
+// The words for it. What happened was decided in core/Landing.
+void Shell::report_landing(const core::Landing& landed, const std::string& case_id,
+                           std::string& news) {
+    if (landed.promotion == core::Promotion::Removed) {
+        const core::Case* k = core::caseload_find(m_caseload, case_id);
+        news += k && k->provenance == core::Provenance::PagePasted
+                    ? "  Believed removed — in part or in whole on pages you "
+                      "pasted, and marked that way."
+                    : "  Believed removed — on our own fetch of the live page, "
+                      "not on anyone's claim.";
+    } else if (!landed.successor_id.empty()) {
+        news += "  It is back. The old case is closed as relisted and " +
+                landed.successor_id + " has been opened in its place.";
+        if (auto lg = log::get(log::Area::Cases))
+            lg->warn("check: {} relisted, successor {}", case_id, landed.successor_id);
+    }
+}
+
 // ── What came back ───────────────────────────────────────────────────────────
 void Shell::on_check_done() {
     m_checking = false;
@@ -319,15 +350,7 @@ void Shell::on_check_done() {
         m_unattended_not_before = now_monotonic_s() + 3600;
 
     std::string news;
-    if (landed.promotion == core::Promotion::Removed) {
-        news = "  Believed removed — on our own fetch of the live page, not on "
-               "anyone's claim.";
-    } else if (!landed.successor_id.empty()) {
-        news = "  It is back. The old case is closed as relisted and " +
-               landed.successor_id + " has been opened in its place.";
-        if (lg) lg->warn("check: {} relisted, successor {}", m_job_case_id,
-                         landed.successor_id);
-    }
+    report_landing(landed, m_job_case_id, news);
 
     // The log gets an id, a named verdict and an outcome. No url, no page, no
     // address -- `egress_log_ref` and the *_name functions are the only things
@@ -381,7 +404,8 @@ void Shell::on_check_done() {
                       " day" + (days == 1 ? "" : "s") + ", since " + since + ".";
             if (m_caseload[at].reason == core::Reason::ClientBlocked)
                 history += "  That is ours to fix, not yours — changing exits "
-                           "will not help.";
+                           "will not help. You can still open the listing in "
+                           "your browser and use “Check a pasted page”.";
             else if (m_caseload[at].reason == core::Reason::EgressBlocked)
                 history += "  A different exit, or a different city, is the "
                            "thing to try.";

@@ -58,14 +58,16 @@ Guide guide_for(Topic t) {
             "Cases",
             "One case for each listing you found. A case holds two different "
             "kinds of fact and keeps them apart on purpose: what delr saw with "
-            "its own fetches, and what you have told it a company said.\n\n"
+            "its own reading of the page, and what you have told it a company "
+            "said.\n\n"
             "The lines above the buttons are worked out fresh every time this "
             "page draws -- from the cases, the history, the law for your "
             "state, and today's date. Nothing on them is a stored verdict, "
             "which is why they can be right tomorrow as well as today.",
             {},
-            "A case reaches \"removed\" when delr has fetched the page itself "
-            "and failed to find you there, twice. A company writing to say the "
+            "A case reaches \"removed\" when delr has read the page itself and "
+            "failed to find you there, twice. A page you pasted counts, and the "
+            "case is marked as resting on it. A company writing to say the "
             "record is gone is recorded, dated, and believed by nobody -- what "
             "it earns is a look."
         };
@@ -163,6 +165,21 @@ Guide guide_for(Topic t) {
             "it was needed."
         };
 
+    case Topic::Paste:
+        return {
+            "Check a pasted page",
+            "For the sites that turn delr away. Open the listing in your "
+            "browser, copy the whole page, and paste it here. delr reads it "
+            "with the same rule it would use on a page it fetched.\n\n"
+            "Nothing is sent, and the page is not kept. Two pasted pages that "
+            "say the listing is gone, copied on different days, are enough to "
+            "close a case. It is then marked page-pasted, not self-verified.",
+            {},
+            "delr can read a page you paste, but it cannot see where the page "
+            "came from. Copy it from the listing's own address, on the day you "
+            "paste it."
+        };
+
     case Topic::Reply:
         return {
             "Record a reply",
@@ -224,7 +241,8 @@ Guide guide_for(Topic t) {
                 "where no law covers you.",
                 "You record their reply. delr books another look, because a "
                 "claim is not a removal.",
-                "delr closes the case, on two clean sightings of its own.",
+                "delr closes the case, after reading twice that the listing is "
+                "gone.",
             },
             "Note where the work stops being yours. After the request goes "
             "out, the only thing asked of you is to forward what arrives -- "
@@ -243,7 +261,7 @@ std::vector<Topic> guide_topics() {
     return {
         Topic::Roster, Topic::Cases, Topic::You, Topic::Tunnel,
         Topic::AddCase, Topic::Check, Topic::Compose, Topic::Teach,
-        Topic::Reply, Topic::SaveProfile, Topic::Allowance,
+        Topic::Paste, Topic::Reply, Topic::SaveProfile, Topic::Allowance,
         Topic::Lifecycle,
     };
 }
@@ -258,6 +276,7 @@ const char* topic_name(Topic t) {
     case Topic::Check:       return "check";
     case Topic::Compose:     return "compose";
     case Topic::Teach:       return "teach";
+    case Topic::Paste:       return "paste";
     case Topic::Reply:       return "reply";
     case Topic::SaveProfile: return "save-profile";
     case Topic::Allowance:   return "allowance";

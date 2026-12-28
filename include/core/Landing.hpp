@@ -38,4 +38,10 @@ Landing land_check(Caseload& c, const std::string& case_id, bool ours,
                    PageVerdict page, const std::string& today, int recheck_days,
                    bool unattended);
 
+// The second half on its own: what is now believed, given what is already on
+// the case. For a look that was not a fetch, i.e. a pasted page. `was` is the
+// status before that look was applied.
+Landing land_belief(Caseload& c, const std::string& case_id, Status was,
+                    const std::string& today, int recheck_days);
+
 }  // namespace delr::core

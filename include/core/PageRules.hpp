@@ -342,6 +342,36 @@ PageOutcome page_outcome(PageVerdict v);
 Case apply_page_verdict(const Case& c, PageVerdict v, const std::string& today,
                         int recheck_days);
 
+// ── A page the user pasted ───────────────────────────────────────────────────
+// Some sites refuse every program and serve every browser. For those the user
+// opens the listing, copies the page, and delr reads it with the same rule and
+// the same `page_check` it would use on a fetch. The JUDGMENT is still ours.
+// What a paste cannot carry is where the page came from and when, and three
+// rules follow from that:
+//
+//   - Only `Present` and `Absent` count. `NeedleAbsent` is sound on a fetch,
+//     because the address guarantees whose page it is; on a paste it would let
+//     the site's front page, or a stranger's listing, read as a removal. The
+//     broker has to say in its own words that nothing is there.
+//   - Everything else is returned to the user and recorded nowhere. A bad paste
+//     is a slip of the clipboard, not an event in the life of the listing.
+//   - Two pasted absences on one day are one look. Pasting the same page twice
+//     must not be able to close a case.
+//
+// See `promotion_for` for the other half: a pasted absence counts toward the
+// two a removal needs, but a broker's claim cannot stand in for either of them,
+// and the result is recorded as `Provenance::PagePasted`.
+bool        pasted_verdict_counts(PageVerdict v);
+// One sentence for the paste window. Same promise as `page_verdict_text`: no
+// URL, no needle, no page content.
+const char* pasted_verdict_text(PageVerdict v);
+
+// Record it. Comes back untouched when the verdict does not count or `today` is
+// not a date. Leaves `consecutive_failures` alone: a paste says nothing about
+// whether our own fetches get through.
+Case apply_pasted(const Case& c, PageVerdict v, const std::string& today,
+                  int recheck_days);
+
 // Cases whose last check failed because WE could not read the page. The
 // maintenance queue, and the honest denominator for any "N listings verified"
 // claim the report makes.

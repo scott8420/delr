@@ -216,6 +216,8 @@ void Shell::build_pages() {
         "Show delr what this broker's page says when a listing is there, and "
         "when it is gone.");
     m_teach_button.set_action_name("win.teach");
+    m_paste_button.set_label("Check a pasted page");
+    m_paste_button.set_action_name("win.paste");
     // Fourth, and the only one on this row that is not about the page. The
     // three to its left ask what a broker's website says; this one records
     // what the broker SAID -- which delr cannot see, and which is the half of
@@ -240,12 +242,14 @@ void Shell::build_pages() {
     m_panel.attach(m_check_button,   core::Topic::Check);
     m_panel.attach(m_compose_button, core::Topic::Compose);
     m_panel.attach(m_teach_button,   core::Topic::Teach);
+    m_panel.attach(m_paste_button,   core::Topic::Paste);
     m_panel.attach(m_reply_button,   core::Topic::Reply);
     m_panel.attach(m_add_button,     core::Topic::AddCase);
 
     m_check_row.append(m_check_button);
     m_check_row.append(m_compose_button);
     m_check_row.append(m_teach_button);
+    m_check_row.append(m_paste_button);
     m_check_row.append(m_reply_button);
 
     // Selection exists so the button has something to act on. SINGLE rather

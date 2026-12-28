@@ -36,6 +36,7 @@ Shell::Shell()
       m_check_row("shell.cases.check", Gtk::Orientation::HORIZONTAL, 8),
       m_check_button("shell.cases.check.button"),
       m_teach_button("shell.cases.teach.button"),
+      m_paste_button("shell.cases.paste.button"),
       m_compose_button("shell.cases.compose.button"),
       m_reply_button("shell.cases.reply.button"),
       m_check_state("shell.cases.check.state"),
@@ -77,6 +78,7 @@ Shell::~Shell() {
     // And this one, before anything it holds goes away: hiding is what clears
     // the two broker pages it may still be carrying.
     m_teach_dialog.set_visible(false);
+    m_paste_dialog.set_visible(false);   // likewise: it may hold a pasted page
     // A check may still be in flight. Joining is not politeness: the worker
     // writes into members of this object, and letting it outlive the window
     // is a write into freed memory. It cannot be cancelled -- it is two round

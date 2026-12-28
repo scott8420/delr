@@ -29,6 +29,10 @@ void Shell::bind_actions() {
     m_teach_action =
         add_action("teach", sigc::mem_fun(*this, &Shell::on_teach));
     m_teach_action->set_enabled(false);
+    // Opens no socket either, but needs a rule to read the page with.
+    m_paste_action =
+        add_action("paste", sigc::mem_fun(*this, &Shell::on_paste));
+    m_paste_action->set_enabled(false);
     // Gated more tightly than the other three, and it is the only gate on this
     // row that reads the case rather than the selection: a reply to a request
     // that never went out is a reply to nothing, and `apply_replied` would
@@ -91,6 +95,11 @@ void Shell::bind_actions() {
     // witnessed by delr and both are written down as a person's claim.
     m_reply_dialog.signal_replied().connect(
         sigc::mem_fun(*this, &Shell::on_reply_recorded));
+
+    // The window judges a pasted page with the core's own `page_check` and hands
+    // back the verdict. The page itself never leaves that window.
+    m_paste_dialog.signal_pasted().connect(
+        sigc::mem_fun(*this, &Shell::on_page_pasted));
 
     // The panel's own button. The panel knows what the button SAYS; the Shell
     // decides what it opens -- same seam as every dialog above it.

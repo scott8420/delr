@@ -236,6 +236,9 @@ add_executable(delr
         # What delr may do on its own, and for how long. Arranges the choices;
         # core/Allowance decides what they mean.
         src/AllowanceDialog.cpp
+        # A listing page copied out of a browser, judged by core/PageRules. The
+        # check for sites that refuse delr's own fetch.
+        src/PasteDialog.cpp
         # The tunnel settings window -- the s7 blocker. A window of its own for
         # the same reason as the one above: its own lifetime, its own state,
         # and a worker thread the Shell has no business owning.

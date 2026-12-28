@@ -2,6 +2,7 @@
 #include "AddCaseDialog.hpp"
 #include "AllowanceDialog.hpp"
 #include "ComposeDialog.hpp"
+#include "PasteDialog.hpp"
 #include "ReplyDialog.hpp"
 #include "TeachDialog.hpp"
 #include "EgressDialog.hpp"
@@ -18,6 +19,7 @@ namespace delr { class AboutWindow; }
 #include "core/Guide.hpp"
 #include "core/Intake.hpp"
 #include "core/Journal.hpp"
+#include "core/Landing.hpp"
 #include "core/PageRules.hpp"
 #include "core/Profile.hpp"
 #include "net/Fetch.hpp"
@@ -123,6 +125,16 @@ private:
     void on_teach();                          // category: handler: open the teaching window
     void on_rule_taught(core::PageRule p);    // category: handler: keep an authored rule
     void refresh_teach_button();
+    void on_paste();                          // category: handler: open the pasted-page window
+    void on_page_pasted(std::string case_id, core::PageVerdict v);  // category: handler: record what a pasted page said
+    void refresh_paste_button();
+    // Everything that follows a look, fetched or pasted: promote or relist the
+    // case at `at`, and journal it. Appends to `news`; clears `kept` if a
+    // history line could not be written. The caller saves.
+    void settle_case(std::size_t at, core::Status was, int recheck,
+                     std::string& news, bool& kept);
+    void report_landing(const core::Landing& landed, const std::string& case_id,
+                        std::string& news);   // category: work: the words for it
     void on_compose();                        // category: handler: open the request window
     void on_request_filed(std::string case_id, core::Method channel);  // category: handler: the user says they sent it
     void on_reply();                          // category: handler: open the record-a-reply window
@@ -245,6 +257,10 @@ private:
     // while it is open. See its header.
     TeachDialog m_teach_dialog;
 
+    // The pasted-page window. A member like the others, and it clears on hide
+    // for the teaching window's reason: it holds a page about the user.
+    PasteDialog m_paste_dialog;
+
     // Body: sidebar | ( stack | panel ).
     //
     // s20. The window ran as one column per page and Scott's report was that
@@ -310,6 +326,9 @@ private:
     // user needs it is the moment a check comes back saying the page could not
     // be read -- and that sentence is printed two lines below this button.
     widgets::Button         m_teach_button;
+    // The way to check a site that refuses delr's fetch. Needs a rule, so it
+    // sits after the button that makes one.
+    widgets::Button         m_paste_button;
     // Its neighbour, and the second thing a user can do to a selected case.
     // Beside the check rather than in the menu because the two are one
     // errand: look at the listing, then ask them to take it down.
@@ -438,6 +457,7 @@ private:
     Glib::RefPtr<Gio::SimpleAction> m_check_action;
     Glib::RefPtr<Gio::SimpleAction> m_compose_action;
     Glib::RefPtr<Gio::SimpleAction> m_teach_action;
+    Glib::RefPtr<Gio::SimpleAction> m_paste_action;
     Glib::RefPtr<Gio::SimpleAction> m_reply_action;
 
     // The About window. NOT a plain member like the other five, and the

@@ -2,6 +2,7 @@
 #include "widgets/Widgets.hpp"
 #include "core/Broker.hpp"
 #include "core/Case.hpp"
+#include "core/Mail.hpp"
 #include "core/Compose.hpp"
 #include "core/Profile.hpp"
 #include "core/Statute.hpp"
@@ -70,7 +71,12 @@ public:
     // somebody else's machine. `law` may be null, and usually is.
     void open(Gtk::Window& parent, const core::Profile& p, const core::Broker& b,
               const core::Case& k, const core::Statute* law,
-              const std::string& today);
+              const std::string& today, const core::MailSettings& mail,
+              const std::string& before);
+
+    // The user pressed Send: this text, to this address, now. The press is the
+    // approval, so what is emitted is exactly what was in the box.
+    sigc::signal<void(std::string, core::OutMail)>& signal_send() { return m_send_sig; }
 
     // Emitted when the user says they sent it, with the channel they used.
     // The dialog never writes a file: the Shell owns the caseload, the journal
@@ -91,6 +97,7 @@ private:
     void recompose();          // re-run core::compose_request and repaint
     void on_copy();
     void on_filed();
+    void on_send();
     void on_hidden();
 
     std::string body_text() const;   // what is in the box, edits included
@@ -103,7 +110,8 @@ private:
     widgets::TextView       m_body;
     widgets::ScrolledWindow m_body_scroll;
     widgets::CheckButton m_aliases, m_places, m_phones, m_emails;
-    widgets::Button m_close, m_copy, m_sent;
+    widgets::Reported m_before;   // what was already sent on this case
+    widgets::Button m_close, m_copy, m_sent, m_send;
 
     core::Profile m_profile;      // snapshots, cleared on hide
     core::Broker  m_broker;
@@ -112,10 +120,12 @@ private:
     bool          m_has_law = false;
     std::string   m_today;
 
+    core::MailRoute m_route;      // ok() when delr can send this one itself
     core::Request m_request;
     bool m_setting = false;       // guards programmatic toggles
 
     sigc::signal<void(std::string, core::Method)> m_filed;
+    sigc::signal<void(std::string, core::OutMail)> m_send_sig;
 };
 
 }  // namespace delr

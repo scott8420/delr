@@ -14,7 +14,6 @@ const char* reach_name(Reach r) {
         case Reach::Ask:      return "ask";
         case Reach::Watch:    return "watch";
         case Reach::FollowUp: return "follow-up";
-        case Reach::Full:     return "full";
     }
     return "ask";
 }
@@ -22,17 +21,13 @@ const char* reach_name(Reach r) {
 Reach reach_from(const std::string& s) {
     if (s == "watch")     return Reach::Watch;
     if (s == "follow-up") return Reach::FollowUp;
-    if (s == "full")      return Reach::Full;
     return Reach::Ask;
 }
 
 bool act_built(Act a) {
     switch (a) {
         case Act::Recheck:      return true;
-        // delr has no way to send mail. Changing either of these to true is
-        // what makes the matching choice appear, so do it last.
-        case Act::SendFollowUp: return false;
-        case Act::SendRequest:  return false;
+        case Act::SendFollowUp: return true;
     }
     return false;
 }
@@ -43,9 +38,6 @@ bool reach_built(Reach r) {
         case Reach::Watch:    return act_built(Act::Recheck);
         case Reach::FollowUp: return act_built(Act::Recheck) &&
                                      act_built(Act::SendFollowUp);
-        case Reach::Full:     return act_built(Act::Recheck) &&
-                                     act_built(Act::SendFollowUp) &&
-                                     act_built(Act::SendRequest);
     }
     return false;
 }
@@ -75,12 +67,9 @@ bool allowance_may(const Allowance& a, Act act, std::int64_t now_s) {
     if (!act_built(act) || !allowance_in_force(a, now_s)) return false;
     switch (act) {
         case Act::Recheck:
-            return a.reach == Reach::Watch || a.reach == Reach::FollowUp ||
-                   a.reach == Reach::Full;
+            return a.reach == Reach::Watch || a.reach == Reach::FollowUp;
         case Act::SendFollowUp:
-            return a.reach == Reach::FollowUp || a.reach == Reach::Full;
-        case Act::SendRequest:
-            return a.reach == Reach::Full;
+            return a.reach == Reach::FollowUp;
     }
     return false;
 }

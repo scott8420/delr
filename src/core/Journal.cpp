@@ -24,6 +24,7 @@ const char* kind_name(Kind k) {
         case Kind::Changed:  return "changed";
         case Kind::Filed:    return "filed";
         case Kind::Replied:  return "replied";
+        case Kind::Mailed:   return "mailed";
         case Kind::Other:    return "other";
     }
     return "other";
@@ -37,7 +38,46 @@ Kind kind_from(const std::string& s) {
     if (s == "changed")  return Kind::Changed;
     if (s == "filed")    return Kind::Filed;
     if (s == "replied")  return Kind::Replied;
+    if (s == "mailed")   return Kind::Mailed;
     return Kind::Other;   // and the caller keeps the label. See the header.
+}
+
+const char* mail_kind_name(MailKind m) {
+    switch (m) {
+        case MailKind::None:     return "none";
+        case MailKind::Request:  return "request";
+        case MailKind::FollowUp: return "follow-up";
+    }
+    return "none";
+}
+
+MailKind mail_kind_from(const std::string& s) {
+    if (s == "request")   return MailKind::Request;
+    if (s == "follow-up") return MailKind::FollowUp;
+    return MailKind::None;
+}
+
+const char* delivery_name(Delivery d) {
+    switch (d) {
+        case Delivery::None:     return "none";
+        case Delivery::Trying:   return "trying";
+        case Delivery::Accepted: return "accepted";
+        case Delivery::NotSent:  return "not-sent";
+        case Delivery::Refused:  return "refused";
+        case Delivery::Unknown:  return "unknown";
+    }
+    return "none";
+}
+
+// An ending this build does not know reads as Unknown, the one that never leads
+// to sending again.
+Delivery delivery_from(const std::string& s) {
+    if (s == "none")     return Delivery::None;
+    if (s == "trying")   return Delivery::Trying;
+    if (s == "accepted") return Delivery::Accepted;
+    if (s == "not-sent") return Delivery::NotSent;
+    if (s == "refused")  return Delivery::Refused;
+    return Delivery::Unknown;
 }
 
 // ── Builders ─────────────────────────────────────────────────────────────────
@@ -118,6 +158,13 @@ Entry entry_replied(const Case& k, Answer a, Refusal r, const std::string& today
     // look at anything. The transition it may cause -- Requested -> Refused --
     // is a separate `Changed` row, because the act and its consequence are two
     // facts.
+    return e;
+}
+
+Entry entry_mailed(const Case& k, MailKind m, Delivery d, const std::string& today) {
+    Entry e = base_of(k, Kind::Mailed, today);
+    e.mail     = m;
+    e.delivery = d;
     return e;
 }
 
@@ -364,6 +411,13 @@ std::vector<std::string> journal_validate(const Journal& j) {
                     problems.push_back(ref + ": replied carries an outcome");
                 break;
 
+            case Kind::Mailed:
+                if (e.mail == MailKind::None)
+                    problems.push_back(ref + ": mailed without saying what");
+                if (e.delivery == Delivery::None)
+                    problems.push_back(ref + ": mailed without an ending");
+                break;
+
             case Kind::Opened:
                 break;
 
@@ -402,6 +456,8 @@ Entry decode(const json& o) {
     e.to         = status_from(o.value("to", "unknown"));
     e.provenance = provenance_from(o.value("provenance", "none"));
     e.other_id   = o.value("other_id", "");
+    e.mail       = mail_kind_from(o.value("mail", "none"));
+    e.delivery   = delivery_from(o.value("delivery", "none"));
     e.unattended = o.value("unattended", false);
     e.channel    = method_from(o.value("channel", "unknown"));
     e.answer     = answer_from(o.value("answer", "none"));
@@ -437,6 +493,10 @@ nlohmann::ordered_json encode(const Entry& e) {
     o["channel"]    = method_name(e.channel);
     o["answer"]     = answer_name(e.answer);
     o["refusal"]    = refusal_name(e.refusal);
+    if (e.kind == Kind::Mailed) {
+        o["mail"]     = mail_kind_name(e.mail);
+        o["delivery"] = delivery_name(e.delivery);
+    }
     if (e.unattended) o["unattended"] = true;
     return o;
 }

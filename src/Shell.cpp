@@ -82,6 +82,7 @@ Shell::~Shell() {
     m_add_dialog.set_visible(false);
     m_egress_dialog.set_visible(false);
     m_allowance_dialog.set_visible(false);
+    m_mail_dialog.set_visible(false);
     // And this one, before anything it holds goes away: hiding is what clears
     // the two broker pages it may still be carrying.
     m_teach_dialog.set_visible(false);
@@ -91,6 +92,9 @@ Shell::~Shell() {
     // is a write into freed memory. It cannot be cancelled -- it is two round
     // trips on a timeout -- so the window waits for it.
     if (m_check_worker.joinable()) m_check_worker.join();
+    // A message in flight is waited for and then written down: the answer to
+    // "did it go" must not depend on when the window was closed.
+    if (m_mailing) on_mail_done();
 }
 
 // The ordered pass: construct -> name/register (done by Named<W> in the ctor)
@@ -119,6 +123,7 @@ void Shell::build_ui() {
     // prove it with.
     on_reload_profile();
     on_reload_egress();   // last: it decides whether the check button is live
+    on_reload_mail();
     on_reload_allowance();
 }
 

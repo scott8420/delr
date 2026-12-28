@@ -29,8 +29,17 @@ std::vector<Notice> notices() {
             "Copyright (C) Daniel Stenberg and many contributors",
             "https://curl.se",
             Bond::Linked,
-            "Every fetch delr makes. The one library in this list that touches "
-            "the network at all."
+            "Every fetch delr makes and every email it sends. The one library in "
+            "this list that touches the network at all."
+        },
+        {
+            "libsecret",
+            "LGPL-2.1-or-later",
+            "Copyright (C) The libsecret authors",
+            "https://gitlab.gnome.org/GNOME/libsecret",
+            Bond::Linked,
+            "Puts the mailbox password in your desktop's keyring, so delr never "
+            "writes it to a file."
         },
         {
             "OpenSSL",

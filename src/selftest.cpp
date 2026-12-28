@@ -18,6 +18,8 @@
 #include "core/Intake.hpp"
 #include "core/Journal.hpp"
 #include "core/Landing.hpp"
+#include "core/Mail.hpp"
+#include "net/Mail.hpp"
 #include "core/PageRules.hpp"
 #include "core/Probe.hpp"
 #include "core/Profile.hpp"
@@ -5130,17 +5132,14 @@ int run() {
                   "nor is an end date nobody could have picked honoured");
         }
 
-        // Mail. If one of these fails because sending was built, the question
-        // to answer first is whether the user has been asked.
+        check(!allowance_may(week, Act::SendFollowUp, t0),
+              "permission to recheck is not permission to send");
         {
-            bool none = true;
-            for (Reach r : {Reach::Ask, Reach::Watch, Reach::FollowUp, Reach::Full})
-                for (Act a : {Act::SendFollowUp, Act::SendRequest})
-                    if (allowance_may(allowance_grant(r, 0, t0), a, t0)) none = false;
-            check(none, "no grant of any kind lets delr send mail");
-            check(!reach_built(Reach::FollowUp) && !reach_built(Reach::Full) &&
-                      reach_built(Reach::Watch),
-                  "and the window can offer rechecking only");
+            const Allowance f = allowance_grant(Reach::FollowUp, 7, t0);
+            check(allowance_may(f, Act::SendFollowUp, t0) &&
+                      allowance_may(f, Act::Recheck, t0) &&
+                      !allowance_may(f, Act::SendFollowUp, t0 + 8 * day),
+                  "follow-ups include rechecking, and end with the grant");
         }
 
         // The pump.
@@ -5161,14 +5160,11 @@ int run() {
                       std::filesystem::perms::none,
                   "readable and writable by its owner only");
         }
-        check(!allowance_save(f, allowance_grant(Reach::Full, 7, t0)) &&
-                  allowance_load(f).reach == Reach::Watch,
-              "permission to send mail cannot be stored ahead of the feature");
         for (const char* bad :
              {"{", "[]", "{\"allowance\":{}}",
               "{\"allowance\":{\"reach\":\"watch\",\"granted_at\":1,"
               "\"standing\":\"yes\"}}",
-              "{\"allowance\":{\"reach\":\"everything\",\"granted_at\":1,"
+              "{\"allowance\":{\"reach\":\"full\",\"granted_at\":1,"
               "\"standing\":true}}"}) {
             { std::ofstream(f) << bad; }
             check(!allowance_in_force(allowance_load(f), t0),
@@ -5266,6 +5262,199 @@ int run() {
         std::filesystem::remove(f);
     }
 
+    // ── core/Mail -- what delr may send, and to whom ─────────────────────────
+    std::printf("\n\ncore/Mail -- the mailbox, the follow-up and the wire\n");
+    {
+        const std::int64_t t0 = 1800000000;
+        MailSettings s;
+        s.address = "removals@example.net";
+        s.server  = "smtp.example.net";
+        check(mail_settings_validate(s).empty(), "a plain mailbox validates");
+        check(!mail_settings_validate(MailSettings{}).empty(), "an empty one does not");
+        for (const char* bad : {"a b@x.net", "a@x.net\r\nRCPT TO:<z@z.net>", "a@b@c.net",
+                                "<a@x.net>", "a@x.net,b@x.net", "@x.net", "a@net"}) {
+            MailSettings b = s;
+            b.address = bad;
+            check(!mail_settings_validate(b).empty(),
+                  "an address that could carry a second command is refused");
+        }
+        {
+            MailSettings b = s;
+            b.port = 25;
+            check(!mail_settings_validate(b).empty(), "the unencrypted port is refused");
+            b = s;
+            b.server = "smtp.example.net/evil";
+            check(!mail_settings_validate(b).empty(), "a server is a name and no more");
+        }
+        check(mail_server_guess("Someone@GMAIL.com") == "smtp.gmail.com" &&
+                  mail_server_guess("a@example.net").empty(),
+              "a known provider's server is filled in, an unknown one is not guessed");
+
+        Profile p;
+        p.full_name     = "Zoë Example";
+        p.contact_email = "home@example.org";
+        p.emails        = {"home@example.org"};
+        p.residency     = "US-CA";
+        {
+            MailSettings home = s;
+            home.address = "Home@example.org";
+            check(mail_settings_notes(home, p).size() == 1 &&
+                      mail_settings_notes(s, p).empty(),
+                  "an everyday address is pointed out");
+        }
+        {
+            const std::string f = tmp_path("delr_mail.json");
+            std::filesystem::remove(f);
+            check(mail_settings_save(f, s) &&
+                      mail_settings_load(f).address == s.address &&
+                      mail_settings_load(f).port == 465,
+                  "the settings round-trip");
+            std::filesystem::remove(f);
+        }
+
+        Broker b = mk("acme", Method::Email);
+        check(mail_route(s, b).ok() && mail_route(s, b).to == b.opt_out_email,
+              "a company that takes email has a route");
+        {
+            Broker c = b;
+            c.closed = true;
+            check(!mail_route(s, c).ok() && !mail_route(s, mk("w", Method::Web)).ok() &&
+                      !mail_route(MailSettings{}, b).ok(),
+                  "a closed company, a web form or no mailbox has none");
+        }
+
+        Statute law;
+        law.id = "ca"; law.name = "California Consumer Privacy Act";
+        law.jurisdiction = "US-CA"; law.respond_days = 45; law.extension_days = 45;
+
+        Case k = mkcase("a", "acme");
+        {
+            const Request r = compose_request(mail_profile(p, mail_route(s, b)), b, k,
+                                              &law, "2026-03-01");
+            check(r.body.find(s.address) != std::string::npos &&
+                      r.body.find("home@example.org") == std::string::npos,
+                  "a request delr sends gives the mailbox and not the home address");
+        }
+
+        const OutMail m = compose_follow_up(p, s, b, k, law, "2026-03-01", "2026-04-15");
+        check(m.route.ok() && m.body.find("2026-03-01") != std::string::npos &&
+                  m.body.find("2026-04-15") != std::string::npos &&
+                  m.body.find(k.url) != std::string::npos,
+              "a follow-up says what was asked, when, and by when");
+        check(m.body.find("home@example.org") == std::string::npos,
+              "and discloses nothing the first request did not");
+
+        {
+            OutMail evil = m;
+            evil.subject   = "hi\r\nBcc: everyone@example.net";
+            evil.from_name = "A \"B\" \r\nX-Bad: 1";
+            const std::string w = mail_wire(evil, "Mon, 01 Jan 2026 00:00:00 +0000", "id");
+            check(w.find("\r\nBcc:") == std::string::npos &&
+                      w.find("\r\nX-Bad:") == std::string::npos,
+                  "a line break in a header cannot add another header");
+            const std::string n = mail_wire(m, "Mon, 01 Jan 2026 00:00:00 +0000", "id");
+            bool ascii = true, lines = true;
+            std::size_t at = 0;
+            while (at < n.size()) {
+                const std::size_t e = n.find("\r\n", at);
+                if (e == std::string::npos) { lines = false; break; }
+                if (e - at > 120) lines = false;
+                at = e + 2;
+            }
+            for (unsigned char c : n) if (c >= 0x80) ascii = false;
+            check(ascii && lines, "the message is plain ASCII in short lines");
+            check(n.find("@example.net>\r\nMIME") != std::string::npos,
+                  "and its id carries the mailbox's domain, not this computer's name");
+        }
+
+        // When a follow-up is owed.
+        const Allowance ok = allowance_grant(Reach::FollowUp, 7, t0);
+        const Roster roster{b};
+        k.status = Status::Requested;
+        k.requested = "2026-03-01";
+        const Caseload c{k};
+        auto row = [&](MailKind mk_, Delivery d, const char* on) {
+            return entry_mailed(k, mk_, d, on);
+        };
+        const Journal sent{row(MailKind::Request, Delivery::Trying, "2026-03-01"),
+                           row(MailKind::Request, Delivery::Accepted, "2026-03-01"),
+                           entry_filed(k, Method::Email, "2026-03-01")};
+        auto owed = [&](const Journal& j, const char* today, const Statute* l) {
+            return mail_next_follow_up(ok, c, roster, j, s, l, today, t0) != nullptr;
+        };
+        check(owed(sent, "2026-04-16", &law), "a missed deadline is owed a follow-up");
+        check(!owed(sent, "2026-04-15", &law), "the deadline day itself is not missed");
+        check(!owed(sent, "2026-04-16", nullptr), "with no law there is no deadline to miss");
+        check(!mail_next_follow_up(allowance_grant(Reach::Watch, 7, t0), c, roster, sent, s,
+                                   &law, "2026-04-16", t0),
+              "nothing goes without permission to send");
+        check(!owed({entry_filed(k, Method::Email, "2026-03-01")}, "2026-04-16", &law),
+              "a request the user sent themselves is not chased from another address");
+        {
+            Journal j = sent;
+            j.push_back(entry_replied(k, Answer::Refused, Refusal::Denied, "2026-03-20"));
+            check(!owed(j, "2026-04-16", &law), "a recorded answer stops it");
+            j = sent;
+            j.push_back(entry_replied(k, Answer::Extended, Refusal::None, "2026-04-10"));
+            check(!owed(j, "2026-04-16", &law) && owed(j, "2026-05-31", &law),
+                  "a claimed extension moves it");
+        }
+        for (Delivery d : {Delivery::Trying, Delivery::Accepted, Delivery::Unknown}) {
+            Journal j = sent;
+            j.push_back(row(MailKind::FollowUp, Delivery::Trying, "2026-04-16"));
+            if (d != Delivery::Trying) j.push_back(row(MailKind::FollowUp, d, "2026-04-16"));
+            check(!owed(j, "2026-06-30", &law),
+                  std::string("never a second one after: ") + delivery_name(d));
+        }
+        {
+            Journal j = sent;
+            j.push_back(row(MailKind::FollowUp, Delivery::NotSent, "2026-04-16"));
+            check(!owed(j, "2026-04-16", &law) && owed(j, "2026-04-17", &law),
+                  "one that never left is tried another day, not again today");
+            j = sent;
+            for (const char* on : {"2026-04-16", "2026-04-17", "2026-04-18"})
+                j.push_back(row(MailKind::FollowUp, Delivery::Refused, on));
+            check(!owed(j, "2026-04-19", &law), "three refusals and it stops");
+        }
+        {
+            Caseload gone = c;
+            gone[0].outcome = Outcome::NotFound;
+            check(!mail_next_follow_up(ok, gone, roster, sent, s, &law, "2026-04-16", t0),
+                  "a listing that already looks gone is not chased");
+            Journal j = sent;
+            for (int i = 0; i < kMaxFollowUpsPerDay; ++i) {
+                Entry e = row(MailKind::FollowUp, Delivery::Trying, "2026-04-16");
+                e.case_id = "other" + std::to_string(i);
+                j.push_back(e);
+            }
+            check(!owed(j, "2026-04-16", &law) && owed(j, "2026-04-17", &law),
+                  "there is a daily limit");
+        }
+        {
+            const std::string f = tmp_path("delr_mail_journal.ndjson");
+            std::filesystem::remove(f);
+            for (Entry e : sent) journal_record(f, e);
+            const Journal j = journal_load(f);
+            check(j.size() == 3 && j[1].mail == MailKind::Request &&
+                      j[1].delivery == Delivery::Accepted && journal_validate(j).empty(),
+                  "the history says what was sent and how it ended");
+            std::ifstream in(f);
+            const std::string all((std::istreambuf_iterator<char>(in)), {});
+            check(all.find('@') == std::string::npos, "and holds no address");
+            std::filesystem::remove(f);
+            check(delivery_from("something-newer") == Delivery::Unknown,
+                  "an ending from a newer delr reads as maybe sent");
+        }
+        check(mail_unresolved_on({row(MailKind::Request, Delivery::Trying, "2026-03-01")},
+                                 "a") == "2026-03-01" &&
+                  mail_unresolved_on(sent, "a").empty(),
+              "a send with no known ending is remembered");
+
+        const auto r = delr::net::send_mail(m, s, "pw", EgressPolicy{}, 0);
+        check(r.error != delr::net::MailError::None && r.delivery == Delivery::NotSent,
+              "with no tunnel configured, mail does not go");
+    }
+
     // ── core/Notices -- whose work is in this binary ─────────────────────────
     //
     // The failure mode these guard is silent and legal rather than cosmetic:
@@ -5280,7 +5469,7 @@ int run() {
         // The tripwire. If this fires, a dependency moved and the question is
         // not "what number goes here" -- it is whether the new one owes a
         // notice. Change the number only after adding it.
-        check(all.size() == 8, "the dependency set has not changed unnoticed");
+        check(all.size() == 9, "the dependency set has not changed unnoticed");
 
         {
             bool complete = true;

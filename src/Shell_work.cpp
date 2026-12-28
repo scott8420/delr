@@ -55,7 +55,9 @@
 // is now a state the user can leave.
 // ─────────────────────────────────────────────────────────────────────────────
 #include "Shell.hpp"
+#include "Keyring.hpp"
 #include "Log.hpp"
+#include "core/Chase.hpp"
 
 #include "core/Landing.hpp"
 #include "net/Check.hpp"
@@ -180,7 +182,28 @@ bool Shell::on_unattended_tick() {
     // First, and even when nothing will run: this is what makes the line change
     // when a grant runs out with the window open.
     paint_allowance_line();
-    if (checking() || !m_egress_ok) return true;
+    if (!m_egress_ok) return true;
+
+    // A follow-up first: it is owed to a date, and a recheck can wait a turn.
+    if (!m_mailing) {
+        const core::Statute* law = core::statute_for(m_statutes, m_profile.residency);
+        const core::Journal j = core::journal_load(journal_file());
+        const core::Case* k = core::mail_next_follow_up(
+            m_allowance, m_caseload, m_roster, j, m_mail, law, today(),
+            Glib::DateTime::create_now_utc().to_unix());
+        const core::Broker* b = k ? core::roster_find(m_roster, k->broker_id) : nullptr;
+        if (b) {
+            const core::Chase c = core::chase_for(*k, j, law, today());
+            core::OutMail m = core::compose_follow_up(m_profile, m_mail, *b, *k, *law,
+                                                      c.filed_on, c.due_on);
+            if (m.route.ok()) {
+                start_mail(k, core::MailKind::FollowUp, std::move(m), true);
+                return true;
+            }
+        }
+    }
+
+    if (checking()) return true;
     if (now_monotonic_s() < m_unattended_not_before) return true;
 
     const std::string day = today();
@@ -297,6 +320,92 @@ void Shell::report_landing(const core::Landing& landed, const std::string& case_
         if (auto lg = log::get(log::Area::Cases))
             lg->warn("check: {} relisted, successor {}", case_id, landed.successor_id);
     }
+}
+
+// ── Mail ─────────────────────────────────────────────────────────────────────
+
+void Shell::start_mail(const core::Case* k, core::MailKind kind, core::OutMail m,
+                       bool unattended) {
+    if (m_mailing) {
+        const char* busy = "Another message is still being sent. Try again in a moment.";
+        if (k) m_check_state.set_text(busy); else m_mail_dialog.show_result(busy);
+        return;
+    }
+    if (m_mail_worker.joinable()) m_mail_worker.join();
+
+    m_mail_case = k ? *k : core::Case{};
+    if (k) {
+        core::Entry e =
+            core::entry_mailed(m_mail_case, kind, core::Delivery::Trying, today());
+        e.unattended = unattended;
+        if (!record_entry(e)) {
+            m_check_state.set_text(
+                "The history could not be written, so nothing was sent — see the log.");
+            return;
+        }
+    }
+
+    m_mail_kind       = kind;
+    m_mail_out        = std::move(m);
+    m_mail_with       = m_mail;
+    m_mail_policy     = m_egress;
+    m_mail_unattended = unattended;
+    m_mail_result     = net::MailResult{};
+    m_mailing         = true;
+    if (k) m_check_state.set_text(kind == core::MailKind::FollowUp
+                                      ? "Sending a follow-up…" : "Sending…");
+
+    m_mail_worker = std::thread([this] {
+        // Here and not on the main thread: the keyring may stop to ask for its
+        // own password.
+        const std::string pw = keyring::lookup(m_mail_with.address);
+        m_mail_result = net::send_mail(m_mail_out, m_mail_with, pw, m_mail_policy,
+                                       now_monotonic_s());
+        m_mail_done.emit();
+    });
+}
+
+void Shell::on_mail_done() {
+    if (!m_mailing) return;   // already landed by the destructor
+    if (m_mail_worker.joinable()) m_mail_worker.join();
+    m_mailing  = false;
+    m_mail_out = core::OutMail{};
+    const core::Case k = std::move(m_mail_case);
+    m_mail_case = core::Case{};
+
+    std::string said = net::mail_error_text(m_mail_result.error);
+    if (m_mail_result.error == net::MailError::Tunnel)
+        said += std::string("  ") + core::verdict_text(m_mail_result.verdict);
+
+    if (auto lg = log::get(log::Area::Cases))
+        lg->info("mail: case:{} {} {} {}", k.id.empty() ? "-" : k.id,
+                 core::mail_kind_name(m_mail_kind),
+                 net::mail_error_name(m_mail_result.error),
+                 core::delivery_name(m_mail_result.delivery));
+
+    if (m_mail_kind == core::MailKind::None) {
+        m_mail_dialog.show_result(
+            m_mail_result.error == net::MailError::None
+                ? "Sent. Check that it arrived in the mailbox." : said);
+        return;
+    }
+
+    core::Entry e =
+        core::entry_mailed(k, m_mail_kind, m_mail_result.delivery, today());
+    e.unattended = m_mail_unattended;
+    const bool kept = record_entry(e);
+
+    // An accepted first request is a filing, the same as one the user sent:
+    // that row is what the deadline is counted from.
+    if (m_mail_kind == core::MailKind::Request &&
+        m_mail_result.delivery == core::Delivery::Accepted)
+        on_request_filed(k.id, core::Method::Email);
+
+    const auto* b = core::roster_find(m_roster, k.broker_id);
+    m_check_state.set_text(
+        std::string(m_mail_kind == core::MailKind::FollowUp ? "Follow-up to " : "Request to ") +
+        (b ? b->name : k.broker_id) + ": " + said +
+        (kept ? "" : "  (The history could not be written — see the log.)"));
 }
 
 // ── What came back ───────────────────────────────────────────────────────────

@@ -118,7 +118,7 @@ void Shell::build_pages() {
         "absences before believing a removal: one is an event, two is a "
         "pattern.\n"
         "\n"
-        "delr never searches for you and never sends the opt-out for you. "
+        "delr never searches for you, and never sends a first request you have not approved. "
         "Both are deliberate -- searching yourself on a broker is itself "
         "something they record, and an opt-out is a legal request that should "
         "come from you.");
@@ -204,8 +204,7 @@ void Shell::build_pages() {
     m_check_row.set_margin_bottom(8);
     m_compose_button.set_label("Compose request");
     m_compose_button.set_tooltip_text(
-        "Draft an opt-out request for the selected listing. delr does not "
-        "send it.");
+        "Draft an opt-out request for the selected listing.");
     m_compose_button.set_action_name("win.compose");
     // Third on the row, and last for a reason: it is the one a user reaches
     // for when the sentence beside these buttons says the page could not be
@@ -520,6 +519,7 @@ Glib::RefPtr<Gio::Menu> Shell::build_menu() {
     auto config = Gio::Menu::create();
     config->append("Save profile",          "win.save-profile");
     config->append("Tunnel and privacy...", "win.egress");
+    config->append("Mailbox...",            "win.mailbox");
     config->append("What delr may do...",   "win.allowance");
     menu->append_section({}, config);
 

@@ -37,12 +37,11 @@ scraper needs its own parser, and every parser breaks on their schedule — and
 querying a broker for yourself can be a signal to them rather than an
 observation of them.
 
-**Sending is yours too, and that one is a design decision rather than a
-limitation.** delr drafts the opt-out request -- the right law, the listing, the
-minimum it can say and still be acted on -- and hands it to you to send from
-your own mail, in your own name. It holds no mail password, and the moment you
-press send is the moment you read what is about to leave. There is no Send
-button in this program and there is not going to be one.
+**The first request is yours to send.** delr drafts it -- the right law, the
+listing, the minimum it can say and still be acted on -- and nothing goes until
+you have read it. Copy it into your own mail, or set up a mailbox and press Send.
+That first email gives a company your name and an address, which can't be taken
+back, so no setting lets delr send one by itself.
 
 **Verification is the machine's.** Once a listing URL is known, checking
 whether it's still live is cheap, robust, and needs doing every 45 days
@@ -78,7 +77,17 @@ come due, for a day, a week, 30 days, or until you turn it off; when the time
 runs out it goes back to waiting for you. It works while delr is open, or on a
 timer with `--run-due` (below), uses the
 same tunnel gate as the button, skips pages it has no rule to read, and marks
-each check it started in the history. It sends no email.
+each check it started in the history.
+
+**delr can send email from a mailbox made for it.** "Mailbox" in the menu takes an
+address, its server, and an app password, which goes into your desktop's keyring
+and never into delr's files. Use a free mailbox made only for this. With it, you
+can send requests from the request window, and let delr send a follow-up when a
+company misses its legal deadline: once per deadline, only where delr sent the
+first request, and at most ten a day. Mail goes through the same tunnel gate as
+everything else. delr can't read replies, so record them, or it may chase a
+company that has answered. The history keeps the date, the case, the company and
+whether your provider accepted the message, never an address or the text.
 
 **Some sites refuse every program.** For those, open the listing in your own
 browser, copy the page, and use "Check a pasted page". delr reads it with the
@@ -97,7 +106,7 @@ is marked `page-pasted`, never `self-verified`.
 ./build/delr --selftest    # the core's checks, on demand
 ./build/delr --netcheck                                # preflight the saved policy
 ./build/delr --netcheck wg0 socks5h://127.0.0.1:1080   # or an ad-hoc one
-./build/delr --run-due     # recheck one due listing, if you have allowed it
+./build/delr --run-due     # one due follow-up or recheck, if you have allowed it
 ./build/delr --import-registry data/registry/cppa_registry2026.csv   # rebuild the roster
 ```
 
@@ -107,8 +116,8 @@ arguments, or a named interface when given one -- and reports what it found
 own, not the resolver. It is the thing to paste into a bug report when a check
 will not run.
 
-`--run-due` rechecks one due listing with no window and exits. It does nothing
-unless you have allowed rechecks in the app, and nothing while the app is open.
+`--run-due` sends one follow-up that is owed, or rechecks one due listing, with
+no window, and exits. It does nothing unless you have allowed it in the app, and nothing while the app is open.
 To have it run on a timer, from the folder you cloned delr into:
 
 ```
@@ -180,8 +189,9 @@ Stub. What exists and is exercised:
 | The check, wired to a button: preflight, fetch, read the page, record it | `src/Shell_work.cpp` | compiles; **unverified visually** |
 | The maintenance queue -- listings fetched and not readable | `src/Shell_handlers.cpp` | compiles; **unverified visually** |
 | Follows the desktop light/dark preference | `include/Appearance.hpp`, `src/Appearance.cpp` | working |
-| Core checks (`delr --selftest`) | `src/selftest.cpp` | 1245 pass / 0 fail, run on demand |
+| Core checks (`delr --selftest`) | `src/selftest.cpp` | 1346 pass / 0 fail, run on demand |
 | What delr may do on its own, with an end date | `include/core/Allowance.hpp`, `src/core/Allowance.cpp` | exercised |
+| Email from delr's own mailbox, and follow-ups when a deadline is missed | `src/core/Mail.cpp`, `src/net/Mail.cpp`, `src/MailDialog.cpp` | exercised, against a local mail server |
 | One due recheck with no window (`delr --run-due`) | `src/rundue.cpp`, `src/core/Landing.cpp` | exercised, against a local stand-in for a broker |
 | One real preflight, printing no addresses (`delr --netcheck [wg0]`) | `src/netcheck.cpp` | works, against the saved policy or an ad-hoc one |
 | Tunnel settings: interface, lookups, proxy, trusted exits, baseline, preflight | `include/EgressDialog.hpp`, `src/EgressDialog.cpp` | compiles; **unverified visually** |
@@ -195,9 +205,9 @@ other, and only the case where both agree counts as working.
 
 ## Next
 
-Opt-out filing by email, which the registry makes the primary
-channel · scheduled runs over the whole due queue, rate limited between
-brokers, appending to the journal without a human present.
+Reading the mailbox for replies, so an answer does not have to be recorded by
+hand before a follow-up falls due · page rules for more people-search sites, so
+the unattended rechecks have more they can read.
 
 **The roster is 724 companies; it is not 724 checkable listings.** California
 compels the list: 625 of them are on the state's registry as of 30 October 2026,

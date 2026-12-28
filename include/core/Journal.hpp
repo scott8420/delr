@@ -117,9 +117,9 @@ enum class Kind {
     // was anything to exercise it: an s16 binary reading an s17 journal gives
     // these rows back unchanged instead of deleting somebody's proof.
     //
-    // Not the app's claim. delr does not send, so it cannot witness a send;
-    // this row records that A PERSON SAID SO, and it is written at the moment
-    // they say it rather than inferred from anything observed. That is a
+    // Mostly not the app's claim: when the user sends from their own mail, this
+    // row records that A PERSON SAID SO, written at the moment they say it. When
+    // delr sent it, the row follows a `Mailed` that the provider accepted. That is a
     // weaker fact than a `Checked` and the file is honest about the
     // difference by keeping them apart.
     Filed,
@@ -137,11 +137,35 @@ enum class Kind {
     // the latest one cannot show a broker running out the clock. The case
     // keeps what the last reply CHANGED; the file keeps what was said.
     Replied,
+    // delr handed a message to the user's mail provider, or tried to. Carries
+    // which message and how it ended, and nothing of what it said or who to.
+    //
+    // Unlike `Filed` this is delr's own act. Two rows for each message: one
+    // `Trying`, written before the connection is opened, and one with the
+    // ending. A `Trying` with nothing after it is a send that was cut off, and
+    // is treated as sent. A request that was accepted also gets a `Filed` row,
+    // because that is the row deadlines are counted from.
+    Mailed,
     Other     // written by a newer delr; label preserved in `kind_raw`
 };
 
 const char* kind_name(Kind k);
 Kind        kind_from(const std::string& s);
+
+// Mailed: which message, and how it ended.
+enum class MailKind { None, Request, FollowUp };
+enum class Delivery {
+    None,
+    Trying,    // about to connect
+    Accepted,  // the provider took it. Not proof the company has it
+    NotSent,   // never got as far as offering it: tunnel, server or password
+    Refused,   // the provider would not take this message
+    Unknown    // handed over, then the connection died. May have gone
+};
+const char* mail_kind_name(MailKind m);
+MailKind    mail_kind_from(const std::string& s);
+const char* delivery_name(Delivery d);
+Delivery    delivery_from(const std::string& s);
 
 // ── One act ──────────────────────────────────────────────────────────────────
 // Flat rather than a variant, matching `Case`: the payload fields that do not
@@ -205,7 +229,11 @@ struct Entry {
     // does both halves in one call.
     std::string other_id;
 
-    // Checked and Declined: delr started this itself, under an allowance,
+    // Mailed.
+    MailKind mail     = MailKind::None;
+    Delivery delivery = Delivery::None;
+
+    // Checked, Declined and Mailed: delr started this itself, under an allowance,
     // rather than a person pressing the button. "What did it do while I was
     // away" is a question a program acting alone owes an answer to. Written
     // only when true, so an absent key means a person.
@@ -260,6 +288,8 @@ Entry entry_filed(const Case& k, Method channel, const std::string& today);
 // the same event, which is precisely the distinction a broker running out the
 // clock is exploiting. The case keeps what changed; this keeps what was said.
 Entry entry_replied(const Case& k, Answer a, Refusal r, const std::string& today);
+
+Entry entry_mailed(const Case& k, MailKind m, Delivery d, const std::string& today);
 
 // Safe log identifier -- "entry:<seq>/<kind>@<case_id>". No dates, no
 // transition, no broker. Anything that logs an entry logs THIS.
@@ -378,6 +408,7 @@ Tally journal_tally(const Journal& j, const std::string& case_id = "");
 //   - Filed carries a channel, and carries no outcome
 //   - Replied carries an answer, carries no outcome, and carries a refusal
 //     ground if and only if the answer was a refusal
+//   - Mailed carries which message and an ending
 //   - Other carries its raw label, or the entry is unrecoverable
 std::vector<std::string> journal_validate(const Journal& j);
 

@@ -71,6 +71,11 @@ on delr's own MIT source. A bundled build must ship the LGPL text and leave the
 library replaceable — dynamic linking satisfies that. `delr_core` does not link
 it at all, by design: the seam is enforced by the build graph.
 
+### libsecret — LGPL-2.1-or-later
+
+Puts the mailbox password in the desktop keyring. Dynamically linked, on the
+same terms as GTK above. Optional: without it delr builds and cannot send mail.
+
 ### spdlog — MIT
 
 Dynamically linked against the system package. Bundling requires the notice.

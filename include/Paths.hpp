@@ -89,6 +89,9 @@ std::string egress_file();
 // may do on its own; absent means nothing.
 std::string allowance_file();
 
+// The mailbox delr sends from: address and server, never the password.
+std::string mail_file();
+
 // Held by whichever process may write the caseload. See StateLock.hpp.
 std::string lock_file();
 

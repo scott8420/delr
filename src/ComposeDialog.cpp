@@ -24,9 +24,11 @@ ComposeDialog::ComposeDialog()
       m_places("compose.opt.places", "Places"),
       m_phones("compose.opt.phones", "Phone numbers"),
       m_emails("compose.opt.emails", "Other addresses"),
+      m_before("compose.before"),
       m_close("compose.close", "Close"),
       m_copy("compose.copy", "Copy request"),
-      m_sent("compose.sent", "I sent this") {
+      m_sent("compose.sent", "I sent this"),
+      m_send("compose.send", "Send now") {
     set_name("compose");
     build();
     bind();
@@ -46,8 +48,8 @@ void ComposeDialog::build() {
     m_prompt.set_xalign(0.0f);
     m_prompt.add_css_class("dim-label");
     m_prompt.set_text(
-        "delr drafts this. You send it, from your own mail, in your own name — "
-        "which is also what makes it a request they have to treat as yours.");
+        "delr drafts this and you decide whether it goes. Nothing leaves until "
+        "you send it.");
 
     m_options_label.set_xalign(0.0f);
     m_options_label.set_wrap(true);
@@ -78,13 +80,8 @@ void ComposeDialog::build() {
     m_channel_line.set_margin_top(4);
     m_standing.add_css_class("dim-label");
 
-    // The missing button, explained. A gap where Send should be teaches a user
-    // that the feature is broken; a sentence teaches them what the program is.
     m_no_send.set_xalign(0.0f);
     m_no_send.set_wrap(true);
-    m_no_send.set_text(
-        "There is no Send button here, on purpose. delr holds no mail password "
-        "and never will — the last inch is yours.");
 
     m_copy.set_tooltip_text("Copy the text below, as it now reads, to the clipboard");
     m_sent.set_tooltip_text(
@@ -95,8 +92,11 @@ void ComposeDialog::build() {
     m_buttons.append(m_close);
     m_buttons.append(m_copy);
     m_buttons.append(m_sent);
+    m_send.add_css_class("suggested-action");
+    m_buttons.append(m_send);
 
     m_root.append(m_prompt);
+    m_root.append(m_before);
     m_root.append(m_channel_line);
     m_root.append(m_standing);
     m_root.append(m_cautions);
@@ -113,6 +113,7 @@ void ComposeDialog::bind() {
     m_close.signal_clicked().connect([this] { set_visible(false); });
     m_copy.signal_clicked().connect(sigc::mem_fun(*this, &ComposeDialog::on_copy));
     m_sent.signal_clicked().connect(sigc::mem_fun(*this, &ComposeDialog::on_filed));
+    m_send.signal_clicked().connect(sigc::mem_fun(*this, &ComposeDialog::on_send));
     signal_hide().connect(sigc::mem_fun(*this, &ComposeDialog::on_hidden));
 
     for (auto* c : {&m_aliases, &m_places, &m_phones, &m_emails})
@@ -123,8 +124,14 @@ void ComposeDialog::bind() {
 
 void ComposeDialog::open(Gtk::Window& parent, const core::Profile& p,
                          const core::Broker& b, const core::Case& k,
-                         const core::Statute* law, const std::string& today) {
-    m_profile = p;
+                         const core::Statute* law, const std::string& today,
+                         const core::MailSettings& mail, const std::string& before) {
+    // With a mailbox, the letter asks for replies there and not at the
+    // address on the You page.
+    m_route   = core::mail_route(mail, b);
+    m_profile = core::mail_profile(p, m_route);
+    m_before.set_text(before);
+    m_before.set_visible(!before.empty());
     m_broker  = b;
     m_case    = k;
     m_has_law = (law != nullptr);
@@ -150,10 +157,10 @@ void ComposeDialog::open(Gtk::Window& parent, const core::Profile& p,
 
     set_transient_for(parent);
     recompose();
+    // The body is where a person works. Focused before it shows, or the
+    // selectable subject line takes the focus and opens highlighted.
+    set_focus(m_body);
     present();
-    // NOT a Reported label: those take focus and show a caret. The body is
-    // where a person actually works.
-    m_body.grab_focus();
 }
 
 void ComposeDialog::recompose() {
@@ -207,6 +214,20 @@ void ComposeDialog::recompose() {
 
     m_body.get_buffer()->set_text(m_request.body);
 
+    m_send.set_visible(m_route.ok());
+    m_send.set_sensitive(m_request.sendable);
+    m_send.set_tooltip_text("Send the text below to " + m_route.to + " from " +
+                            m_route.from + ", through your tunnel");
+    m_no_send.set_text(
+        m_route.ok()
+            ? "“Send now” sends the text above from " + m_route.from +
+                  ". It can't be taken back."
+        : m_request.channel == core::Method::Email
+            ? "delr can send this for you once you set up a mailbox, from "
+              "“Mailbox…” in the menu. Until then, copy it into your own mail."
+            : "delr can't fill in their form for you. Copy the text and paste "
+              "it there.");
+
     // Both buttons follow the same gate. Copying a request that cannot go
     // anywhere is harmless; recording that you SENT one that had nowhere to go
     // would put a false act in the file that exists to be evidence.
@@ -230,12 +251,24 @@ void ComposeDialog::on_copy() {
     // Said out loud: a clipboard write is invisible and a user who is not sure
     // it happened will press the button again, or worse, retype the letter.
     m_channel_line.set_text("Copied. Paste it into your mail, check it once "
-                            "more, and send it yourself.");
+                            "more, and send it.");
 }
 
 void ComposeDialog::on_filed() {
     if (!m_request.sendable) return;
     m_filed.emit(m_case.id, m_request.channel);
+    set_visible(false);
+}
+
+void ComposeDialog::on_send() {
+    if (!m_request.sendable || !m_route.ok()) return;
+    core::OutMail m;
+    m.route     = m_route;
+    m.from_name = m_profile.full_name;
+    m.subject   = m_request.subject;
+    m.body      = body_text();
+    if (m.body.empty()) return;
+    m_send_sig.emit(m_case.id, m);
     set_visible(false);
 }
 
@@ -246,6 +279,10 @@ void ComposeDialog::on_hidden() {
     m_channel_line.set_text("");
     m_cautions.set_text("");
     m_standing.set_text("");
+    m_no_send.set_text("");
+    m_before.set_text("");
+    m_send.set_tooltip_text("");
+    m_route   = core::MailRoute{};
     m_request = core::Request{};
     m_profile = core::Profile{};
     m_broker  = core::Broker{};

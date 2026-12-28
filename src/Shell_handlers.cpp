@@ -866,8 +866,7 @@ void Shell::on_page_pasted(std::string case_id, core::PageVerdict v) {
 }
 
 // ── Filing ───────────────────────────────────────────────────────────────────
-// Nothing leaves this machine on this path. That is not an implementation
-// detail to be improved on later; see core/Compose's header.
+// Opening the window sends nothing. What leaves is what the user sends from it.
 
 void Shell::refresh_compose_button() {
     const bool selected = m_cases_list.get_selected_row() != nullptr;
@@ -878,8 +877,7 @@ void Shell::refresh_compose_button() {
     // this out because the VPN is unconfigured would be the app refusing to
     // write a letter over a network setting the letter never uses.
     m_compose_button.set_tooltip_text(
-        selected ? "Draft an opt-out request for the selected listing. delr "
-                   "does not send it."
+        selected ? "Draft an opt-out request for the selected listing."
                  : "Pick a case below first.");
 }
 
@@ -907,7 +905,17 @@ void Shell::on_compose() {
     // on the residency the user has now.
     const core::Statute* law = core::statute_for(m_statutes, m_profile.residency);
 
-    m_compose_dialog.open(*this, m_profile, *b, k, law, today());
+    // Sending again is allowed and should never be a surprise.
+    std::string before;
+    const core::Journal j = core::journal_load(journal_file());
+    const std::string open_on = core::mail_unresolved_on(j, k.id);
+    if (!open_on.empty())
+        before = "delr tried to send an email about this listing on " + open_on +
+                 " and could not tell whether it went. Look in the mailbox's Sent "
+                 "folder before sending again.";
+    else if (const std::string on = core::journal_filed_on(j, k.id); !on.empty())
+        before = "A request about this listing already went out on " + on + ".";
+    m_compose_dialog.open(*this, m_profile, *b, k, law, today(), m_mail, before);
 }
 
 // The user says they sent it. delr did not send anything and cannot witness a
@@ -1374,7 +1382,53 @@ void Shell::on_egress_saved(core::EgressPolicy p) {
 // ── What delr may do on its own ──────────────────────────────────────────────
 
 void Shell::on_allowance_settings() {
-    m_allowance_dialog.open(*this, m_allowance, Glib::DateTime::create_now_utc().to_unix());
+    m_allowance_dialog.open(*this, m_allowance, Glib::DateTime::create_now_utc().to_unix(),
+                            core::mail_settings_validate(m_mail).empty());
+}
+
+// ── The mailbox ──────────────────────────────────────────────────────────────
+
+void Shell::on_mail_settings() { m_mail_dialog.open(*this, m_mail, m_profile); }
+
+void Shell::on_reload_mail() {
+    std::string err;
+    m_mail = core::mail_settings_load(paths::mail_file(), &err);
+    if (auto lg = log::get(log::Area::App)) {
+        if (!err.empty()) lg->error("mailbox settings parse failed: {}", err);
+        else lg->info("mailbox: {}", core::mail_settings_validate(m_mail).empty()
+                                         ? "set up" : "none");
+    }
+}
+
+void Shell::on_mail_saved(core::MailSettings s) {
+    if (!core::mail_settings_save(paths::mail_file(), s)) {
+        if (auto lg = log::get(log::Area::App)) lg->error("mailbox save failed");
+        m_mail = core::MailSettings{};
+        m_mail_dialog.show_result("The settings could not be saved — see the log.");
+        return;
+    }
+    on_reload_mail();
+    paint_allowance_line();
+    if (core::mail_settings_validate(m_mail).empty())
+        m_mail_dialog.show_result("Saved. Send yourself a test to check it works.");
+}
+
+void Shell::on_mail_test() {
+    core::OutMail m;
+    m.route.from = m.route.to = m_mail.address;
+    m.subject    = "delr test";
+    m.body       = "delr can send from this mailbox.\n";
+    start_mail(nullptr, core::MailKind::None, m, false);
+}
+
+void Shell::on_send_request(std::string case_id, core::OutMail m) {
+    const core::Case* k = core::caseload_find(m_caseload, case_id);
+    if (!k) {
+        m_check_state.set_text(
+            "That case is no longer in the caseload, so nothing was sent.");
+        return;
+    }
+    start_mail(k, core::MailKind::Request, std::move(m), false);
 }
 
 void Shell::on_allowance_saved(core::Allowance a) {
@@ -1415,6 +1469,9 @@ void Shell::paint_allowance_line() {
     if (core::allowance_in_force(m_allowance, now_s)) {
         if (!m_egress_ok)
             line += "  Nothing will run until the tunnel is set up.";
+        if (core::allowance_may(m_allowance, core::Act::SendFollowUp, now_s) &&
+            !core::mail_settings_validate(m_mail).empty())
+            line += "  No mailbox is set up, so no follow-ups will go.";
         const int yours = core::allowance_left_for_you(
             m_caseload, m_rules, !core::profile_is_empty(m_profile), today());
         if (yours > 0)

@@ -8,34 +8,26 @@
 #include "core/Statute.hpp"
 
 // ─────────────────────────────────────────────────────────────────────────────
-// core/Compose -- the request. Written by the app, sent by the person.
+// core/Compose -- the request. Written by the app, approved by the person.
 //
-// ── COMPOSE, DO NOT SEND. This is a permanent property, not a phase. ─────────
+// ── THIS MODULE DOES NOT SEND ───────────────────────────────────────────────
 //
-// Nothing in this module opens a socket, and nothing above it may either. The
-// request comes back as text and a channel; carrying it the last inch is the
-// user's act, in the user's mail client, from the user's own account.
+// It opens no socket. The request comes back as text and a channel, and from
+// there the user copies it into their own mail or presses Send, which hands the
+// text in the window to `net/Mail`.
 //
-// This is not caution about SMTP being fiddly. Three reasons, and the third is
-// the one that would still hold if the other two were solved:
+// Until 2026-12-28 nothing in delr could send at all. Scott relaxed that for
+// email, and the three reasons for the old rule shaped what replaced it:
 //
-//   1. Sending needs credentials. An app that sends mail holds the password to
-//      the inbox that receives every reply about every listing the user is
-//      trying to remove. That is a custody problem this program does not have
-//      today and would be taking on for a convenience.
+//   1. Custody. An app that sends mail holds a password to an inbox. So it is a
+//      mailbox used only for this, and the password is in the desktop keyring.
 //
-//   2. The moment of pressing send is the moment the user reads what is about
-//      to leave. Filing an opt-out is an OUTBOUND DISCLOSURE to a data broker
-//      -- see below -- and an app that sends on the user's behalf removes the
-//      one checkpoint where a wrong address, a stale listing or an over-full
-//      request gets caught. s16 made every observed sentence copyable for the
-//      same reason: the human has to be able to see the thing.
+//   2. The moment of pressing send is when a wrong address, a stale listing or
+//      an over-full request gets caught. So a person still approves the first
+//      request to every company, with the text in front of them.
 //
-//   3. Mail sent by a person, from their own account, with their own name on
-//      it, IS the request. Mail sent by a robot on their behalf invites the
-//      answer "we could not verify this came from you", and verification is a
-//      right the recipient actually has. Compose-don't-send is not a weaker
-//      version of sending; for this particular errand it is the stronger one.
+//   3. A request has to be the person's own. It goes in their name, from an
+//      address they own, and says what they approved.
 //
 // ── THE ONE PLACE THIS PROGRAM DISCLOSES ────────────────────────────────────
 //

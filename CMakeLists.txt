@@ -97,6 +97,9 @@ add_library(delr_core STATIC
     # What a finished check does to the caseload and the history. One copy, for
     # the window and for --run-due.
     src/core/Landing.cpp
+    # The mailbox delr sends from, what a message says on the wire, and when a
+    # follow-up is owed.
+    src/core/Mail.cpp
     # The pure half of the observer: everything between the bytes a syscall
     # hands back and the observation Egress judges. The syscalls themselves
     # land above this library; what their output MEANS is decided here, where
@@ -161,6 +164,8 @@ add_library(delr_net STATIC
     src/net/Observer.cpp
     # One check end to end: preflight, fetch, read, drop the page.
     src/net/Check.cpp
+    # One message to the user's mail provider, behind the same gate.
+    src/net/Mail.cpp
 )
 target_link_libraries(delr_net PUBLIC delr_core)
 if(CURL_FOUND)
@@ -265,6 +270,9 @@ add_executable(delr
         # it and the window from overwriting each other.
         src/rundue.cpp
         src/StateLock.cpp
+        # The mailbox settings, and its password in the desktop keyring.
+        src/MailDialog.cpp
+        src/Keyring.cpp
         # The roster from the state's CSV, on demand. I/O only -- every
         # judgement is in core/RosterImport where the checks can reach it.
         src/importer.cpp
@@ -277,6 +285,17 @@ add_executable(delr
     target_link_libraries(delr      PRIVATE ${GTKMM_LIBRARIES} delr_core delr_net spdlog::spdlog)
     target_link_directories(delr    PRIVATE ${GTKMM_LIBRARY_DIRS})
     target_compile_options(delr     PRIVATE ${GTKMM_CFLAGS_OTHER})
+    # The desktop keyring, for the mailbox password. Optional like libcurl:
+    # without it delr builds and cannot send mail, and says so.
+    pkg_check_modules(SECRET libsecret-1)
+    if(SECRET_FOUND)
+        target_include_directories(delr PRIVATE ${SECRET_INCLUDE_DIRS})
+        target_link_libraries(delr      PRIVATE ${SECRET_LIBRARIES})
+        target_compile_definitions(delr PRIVATE DELR_HAVE_SECRET=1)
+    else()
+        message(STATUS "delr: libsecret not found -- delr will not be able to send mail")
+        message(STATUS "delr: run ./setup-dev.sh to install the dev packages")
+    endif()
 else()
     message(STATUS "delr: gtkmm-4.0 and/or spdlog not found -- building delr_core only")
     message(STATUS "delr: run ./setup-dev.sh to install the dev packages")

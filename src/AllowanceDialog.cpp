@@ -10,7 +10,10 @@ namespace delr {
 
 std::string allowance_text(const core::Allowance& a, std::int64_t now_s) {
     if (core::allowance_in_force(a, now_s)) {
-        const std::string what = "delr rechecks due listings on its own";
+        const std::string what =
+            core::allowance_may(a, core::Act::SendFollowUp, now_s)
+                ? "delr rechecks due listings and sends follow-ups on its own"
+                : "delr rechecks due listings on its own";
         if (a.standing) return what + ", until you turn it off.";
         return what + ", until " +
                std::string(Glib::DateTime::create_now_local(a.until)
@@ -34,8 +37,7 @@ AllowanceDialog::AllowanceDialog()
       m_ask("allowance.r.ask", "Nothing. I start everything myself"),
       m_watch("allowance.r.watch", "Recheck my listings when they come due"),
       m_follow("allowance.r.follow",
-               "Also send follow-up emails to companies I have already written to"),
-      m_full("allowance.r.full", "Also send the first request to a company"),
+               "Also send a follow-up when a company misses its deadline"),
       m_day("allowance.t.day", "For one day"),
       m_week("allowance.t.week", "For one week"),
       m_month("allowance.t.month", "For 30 days"),
@@ -68,21 +70,16 @@ void AllowanceDialog::build() {
 
     m_watch.set_group(m_ask);
     m_follow.set_group(m_ask);
-    m_full.set_group(m_ask);
     m_week.set_group(m_day);
     m_month.set_group(m_day);
     m_standing.set_group(m_day);
 
-    m_follow.set_sensitive(core::reach_built(core::Reach::FollowUp));
-    m_full.set_sensitive(core::reach_built(core::Reach::Full));
     m_mail_note.add_css_class("dim-label");
     m_mail_note.set_margin_start(24);
-    m_mail_note.set_text("Not available: delr cannot send email yet.");
-    m_mail_note.set_visible(!core::reach_built(core::Reach::Full));
 
     m_limits.add_css_class("dim-label");
     m_limits.set_text(
-        "This works while delr is open, and on a timer if you set one up. Each check still goes through your "
+        "This works while delr is open, and on a timer if you set one up. Everything goes through your "
         "tunnel or does not go, and is marked in the history as delr's own. "
         "Listings delr has no page rule for are left for you.");
 
@@ -104,7 +101,6 @@ void AllowanceDialog::build() {
     m_root.append(m_ask);
     m_root.append(m_watch);
     m_root.append(m_follow);
-    m_root.append(m_full);
     m_root.append(m_mail_note);
     m_root.append(m_time_box);
     m_root.append(m_limits);
@@ -127,11 +123,22 @@ void AllowanceDialog::bind() {
 }
 
 void AllowanceDialog::open(Gtk::Window& parent, const core::Allowance& now,
-                           std::int64_t now_s) {
+                           std::int64_t now_s, bool mailbox) {
+    m_follow.set_sensitive(mailbox);
+    m_mail_note.set_text(
+        mailbox ? "Only where delr sent the first request, and once per missed "
+                  "deadline. delr cannot read replies, so record them or it may "
+                  "chase a company that answered. You still send every first "
+                  "request yourself."
+                : "Set up a mailbox first, from “Mailbox…” in the menu.");
+
     m_now.set_text(allowance_text(now, now_s));
 
     const bool live = core::allowance_in_force(now, now_s);
-    (live ? m_watch : m_ask).set_active(true);
+    auto& chosen = !live ? m_ask
+                   : now.reach == core::Reach::FollowUp && mailbox ? m_follow
+                                                                   : m_watch;
+    chosen.set_active(true);
     // The timed choices restart from now, so a live timed grant cannot be shown
     // as one of them exactly. A week is a middling place to start; only a
     // standing grant is shown as itself.
@@ -141,7 +148,7 @@ void AllowanceDialog::open(Gtk::Window& parent, const core::Allowance& now,
     set_transient_for(parent);
     // Before present(): otherwise the first focus lands on the selectable line
     // at the top and shows its text highlighted.
-    set_focus(live ? m_watch : m_ask);
+    set_focus(chosen);
     present();
 }
 
@@ -151,7 +158,6 @@ void AllowanceDialog::on_save() {
     core::Reach r = core::Reach::Ask;
     if (m_watch.get_active())  r = core::Reach::Watch;
     if (m_follow.get_active()) r = core::Reach::FollowUp;
-    if (m_full.get_active())   r = core::Reach::Full;
 
     int days = 7;
     if (m_day.get_active())      days = 1;

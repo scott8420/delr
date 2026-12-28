@@ -56,6 +56,7 @@ void Shell::bind_actions() {
         (void)a;
     }
     add_action("egress",        sigc::mem_fun(*this, &Shell::on_egress_settings));
+    add_action("mailbox",       sigc::mem_fun(*this, &Shell::on_mail_settings));
     add_action("allowance",     sigc::mem_fun(*this, &Shell::on_allowance_settings));
     add_action("dump-registry", sigc::mem_fun(*this, &Shell::on_dump_registry));
     add_action("about",         sigc::mem_fun(*this, &Shell::on_about));
@@ -74,6 +75,13 @@ void Shell::bind_actions() {
 
     m_allowance_dialog.signal_saved().connect(
         sigc::mem_fun(*this, &Shell::on_allowance_saved));
+    m_mail_dialog.signal_saved().connect(sigc::mem_fun(*this, &Shell::on_mail_saved));
+    m_mail_dialog.signal_removed().connect(
+        [this] { on_mail_saved(core::MailSettings{}); });
+    m_mail_dialog.signal_test().connect(sigc::mem_fun(*this, &Shell::on_mail_test));
+    m_compose_dialog.signal_send().connect(
+        sigc::mem_fun(*this, &Shell::on_send_request));
+    m_mail_done.connect(sigc::mem_fun(*this, &Shell::on_mail_done));
     // How delr gets a turn when nobody has pressed anything. The tick asks
     // whether it may each time; the timer itself grants nothing.
     Glib::signal_timeout().connect_seconds(

@@ -19,8 +19,8 @@ namespace {
 // Kept as a helper rather than repeated, because every act leaf that describes
 // a refusal ends up wanting the same sentence shape and they should not drift.
 const char* const k_not_sent =
-    "delr never sends anything on your behalf. It reads pages and it keeps "
-    "records; the mail is yours.";
+    "Saving sends nothing. Your details leave this machine only in a request "
+    "you approve, or a follow-up that repeats one.";
 
 }  // namespace
 
@@ -233,7 +233,10 @@ Guide guide_for(Topic t) {
             "It works while delr is open, one listing every few minutes, and on a timer if you set one up (see the README). "
             "Listings delr could not read anyway are left for you, because a "
             "visit the company records and delr learns nothing from is a bad "
-            "trade. It sends no email."
+            "trade.\n\nWith a mailbox set up you can also let it send a follow-up "
+            "when a company misses its deadline: once per deadline, and only "
+            "where delr sent the first request. It cannot read replies, so "
+            "record them. The first request to a company always waits for you."
         };
 
     // ── the whole shape ─────────────────────────────────────────────────────

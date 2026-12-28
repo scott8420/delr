@@ -17,18 +17,18 @@ if command -v apt-get > /dev/null 2>&1; then
     $SUDO apt-get install -y \
         build-essential cmake pkg-config \
         libgtkmm-4.0-dev libspdlog-dev \
-        libcurl4-openssl-dev
+        libcurl4-openssl-dev libsecret-1-dev
 elif command -v dnf > /dev/null 2>&1; then
     # -devel, not the bare runtime: find_package(CURL) needs curl/curl.h and
     # the pkg-config file, and `dnf install libcurl` provides neither.
     $SUDO dnf install -y \
         gcc-c++ cmake pkgconf-pkg-config \
         gtkmm4.0-devel spdlog-devel \
-        libcurl-devel
+        libcurl-devel libsecret-devel
 else
     echo "No apt-get or dnf found. Install by hand:" >&2
     echo "  a C++17 compiler, cmake, pkg-config" >&2
-    echo "  gtkmm-4.0, spdlog, libcurl -- all DEVELOPMENT packages" >&2
+    echo "  gtkmm-4.0, spdlog, libcurl, libsecret -- all DEVELOPMENT packages" >&2
     exit 1
 fi
 

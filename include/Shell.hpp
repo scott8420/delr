@@ -2,6 +2,7 @@
 #include "AddCaseDialog.hpp"
 #include "AllowanceDialog.hpp"
 #include "ComposeDialog.hpp"
+#include "MailDialog.hpp"
 #include "PasteDialog.hpp"
 #include "ReplyDialog.hpp"
 #include "TeachDialog.hpp"
@@ -23,6 +24,7 @@ namespace delr { class AboutWindow; }
 #include "core/PageRules.hpp"
 #include "core/Profile.hpp"
 #include "net/Fetch.hpp"
+#include "net/Mail.hpp"
 
 #include <gtkmm/applicationwindow.h>
 #include <giomm/menu.h>
@@ -98,6 +100,11 @@ private:
     void on_case_selected();                  // category: handler: a row was picked
     void on_egress_settings();                // category: handler: open the tunnel settings
     void on_egress_saved(core::EgressPolicy p);  // category: handler: persist + repaint
+    void on_mail_settings();                  // category: handler: the mailbox delr sends from
+    void on_mail_saved(core::MailSettings s); // category: handler: persist it
+    void on_reload_mail();                    // category: handler: re-read it from disk
+    void on_mail_test();                      // category: handler: one message to ourselves
+    void on_send_request(std::string case_id, core::OutMail m);  // category: handler: the user pressed Send
     void on_allowance_settings();             // category: handler: what delr may do on its own
     void on_allowance_saved(core::Allowance a);  // category: handler: persist + repaint
     void on_reload_allowance();               // category: handler: re-read the grant from disk
@@ -157,6 +164,12 @@ private:
     void start_check(const core::Case& k, bool unattended = false);  // category: work: fill the slot and go
     // The timer's turn: start at most one due check, if allowed. Always true,
     // so the timer keeps going across grants.
+    // Hand one message to the mail provider. A null case is the mailbox test.
+    // The attempt is in the history before the connection opens, and if it
+    // cannot be written nothing is sent.
+    void start_mail(const core::Case* k, core::MailKind kind, core::OutMail m,
+                    bool unattended);         // category: work: one message
+    void on_mail_done();                      // category: work: how it ended
     bool on_unattended_tick();                // category: work: one recheck, if allowed
     bool checking() const { return m_checking; }
     // Enables the button. Selection + a policy the validator does not complain
@@ -244,6 +257,7 @@ private:
 
     // What delr may do on its own. A member like the rest.
     AllowanceDialog m_allowance_dialog;
+    MailDialog      m_mail_dialog;
 
     // The request window. A member for the same reason as the two above, and
     // the one with the strongest claim on "hiding clears" -- see its header.
@@ -462,6 +476,23 @@ private:
     core::PageNeedles       m_job_needles;
     core::PageVerdict       m_job_page  = core::PageVerdict::NoResponse;
     long                    m_job_ms    = 0;
+
+    // ── the mail slot ──────────────────────────────────────────────────────
+    // The check slot's rules: filled here, worked on by one thread, read back
+    // after `m_mail_done`. Its own slot, so a slow page does not hold up a
+    // message the user pressed Send on.
+    bool                    m_mailing = false;
+    bool                    m_mail_unattended = false;
+    core::MailKind          m_mail_kind = core::MailKind::None;
+    core::Case              m_mail_case;      // a copy; PII, cleared on landing
+    core::OutMail           m_mail_out;       // likewise
+    core::MailSettings      m_mail_with;
+    core::EgressPolicy      m_mail_policy;
+    net::MailResult         m_mail_result;
+    std::thread             m_mail_worker;
+    Glib::Dispatcher        m_mail_done;
+
+    core::MailSettings      m_mail;
 
     // True when the saved policy validates clean. Asked of the validator at
     // load time and cached for the button; never re-derived here.

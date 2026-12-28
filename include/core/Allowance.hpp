@@ -26,17 +26,19 @@
 // the app offers, a clock standing before the moment of granting. The cost of a
 // wrong no is one click. The cost of a wrong yes is traffic nobody agreed to.
 //
+// ── THE FIRST REQUEST IS NOT ON THE SCALE ────────────────────────────────────
+// The first email gives a company the user's name and reply address, which
+// cannot be taken back, so a person approves each one. No reach covers it, by
+// Scott's decision of 2026-12-28, and there is no value here to add it with.
+//
 // ── A GRANT CANNOT RUN AHEAD OF THE PROGRAM ─────────────────────────────────
-// The upper two reaches are about sending mail, which delr cannot do. They are
-// named here so the scale is visible and later work has somewhere to land, but
-// `act_built` is false for them, no grant of them is in force, and none can be
-// saved. Otherwise a user could tick a box today that does nothing, and find
-// out what it meant on the day an update made it real.
+// An act that is not built is never allowed, and a reach that includes one
+// cannot be saved. Otherwise a user could tick a box that does nothing, and
+// find out what it meant on the day an update made it real.
 //
 // ── WHAT A GRANT DOES NOT TOUCH ─────────────────────────────────────────────
 // It answers "may delr start this itself" and nothing else. The tunnel check
-// still runs before every fetch and still refuses. `core/Compose` still sends
-// nothing. What counts as removed is unchanged.
+// still runs before anything leaves and still refuses. What counts as removed is unchanged.
 //
 // Pure: no clock (the caller passes `now_s`), no GTK, no network.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -46,12 +48,11 @@ namespace delr::core {
 enum class Reach {
     Ask,       // nothing unprompted. The default, and what every doubt becomes
     Watch,     // look again at listings that have come due
-    FollowUp,  // and chase a broker already written to    -- not built
-    Full       // and send the first request too           -- not built
+    FollowUp   // and send follow-ups where delr sent the first request
 };
 
 // The things delr might do unprompted.
-enum class Act { Recheck, SendFollowUp, SendRequest };
+enum class Act { Recheck, SendFollowUp };
 
 const char* reach_name(Reach r);
 Reach       reach_from(const std::string& s);   // unknown -> Ask

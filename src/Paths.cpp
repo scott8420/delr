@@ -85,6 +85,8 @@ std::string allowance_file() {
     return join(state_dir(), "allowance.json");
 }
 
+std::string mail_file() { return join(state_dir(), "mail.json"); }
+
 std::string lock_file() { return join(state_dir(), "delr.lock"); }
 
 std::string profile_file() {

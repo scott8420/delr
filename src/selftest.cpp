@@ -5014,7 +5014,7 @@ int run() {
     {
         const std::vector<Topic> all = guide_topics();
 
-        check(all.size() == 13, "every topic is listed");
+        check(all.size() == 14, "every topic is listed");
 
         {
             bool titled = true, bodied = true, named = true;

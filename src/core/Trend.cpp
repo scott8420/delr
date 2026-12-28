@@ -49,7 +49,13 @@ const Case* successor_of(const Caseload& c, const std::string& id) {
     return nullptr;
 }
 
-// The row that says our own fetches ended this listing, as an index into the
+// Did delr itself read the record as gone. A pasted page counts: the judgment
+// was delr's and only the delivery was yours. A letter does not.
+bool delr_read_it(Provenance p) {
+    return p == Provenance::SelfVerified || p == Provenance::PagePasted;
+}
+
+// The row that says delr read this listing as gone, as an index into the
 // case's entries, or -1. The LAST such row: the journal is written before the
 // caseload, so a failed save leaves a removal on record that the case never
 // reached, followed later by the real one.
@@ -57,7 +63,7 @@ int removal_row(const std::vector<const Entry*>& rows) {
     for (int i = static_cast<int>(rows.size()) - 1; i >= 0; --i) {
         const Entry& e = *rows[static_cast<std::size_t>(i)];
         if (e.kind == Kind::Changed && e.to == Status::Removed &&
-            e.provenance == Provenance::SelfVerified && date_valid(e.date))
+            delr_read_it(e.provenance) && date_valid(e.date))
             return i;
     }
     return -1;
@@ -69,7 +75,7 @@ std::string first_absence(const std::vector<const Entry*>& rows, int removal) {
     std::string start = rows[static_cast<std::size_t>(removal)]->date;
     for (int i = removal - 1; i >= 0; --i) {
         const Entry& e = *rows[static_cast<std::size_t>(i)];
-        if (e.kind != Kind::Checked) continue;
+        if (e.kind != Kind::Checked && e.kind != Kind::Pasted) continue;
         if (e.outcome == Outcome::Listed) break;
         if (e.outcome == Outcome::NotFound && date_valid(e.date)) start = e.date;
     }
@@ -83,8 +89,7 @@ Footing footing_for(const Case& k, bool has_successor) {
         case Status::Abandoned:
             return Footing::Dropped;
         case Status::Removed:
-            return k.provenance == Provenance::SelfVerified ? Footing::Down
-                                                            : Footing::Claimed;
+            return delr_read_it(k.provenance) ? Footing::Down : Footing::Claimed;
         default:
             break;
     }
@@ -105,6 +110,8 @@ Span span_for(const Case& k, const Caseload& c, const Journal& j,
 
     const Case* next = successor_of(c, k.id);
     s.footing = footing_for(k, next != nullptr);
+
+    s.pasted  = s.footing == Footing::Down && k.provenance == Provenance::PagePasted;
 
     const auto rows = journal_for_case(j, k.id);
 
@@ -227,6 +234,7 @@ Trend trend_for(const Caseload& c, const Journal& j, const std::string& today,
             if (s.blind) ++t.blind;
         }
         if (s.undated) ++t.undated;
+        if (s.pasted) ++t.pasted;
         if (s.days_to_down >= 0) took.push_back(s.days_to_down);
         if (s.days_waiting >= 0) {
             ++t.waiting;
@@ -354,6 +362,9 @@ std::vector<std::string> trend_details(const Trend& t) {
         out.push_back(std::to_string(t.waiting) +
                       " asked and still counted as up, the longest for " +
                       days(t.longest_wait) + ".");
+    if (t.pasted)
+        out.push_back(count(t.pasted, "removal rests", "removals rest") +
+                      " partly on pages you pasted, not only on delr's own fetches.");
     if (t.undated)
         out.push_back(count(t.undated, "removal has", "removals have") +
                       " no date in the history, so the figures over time leave " +
@@ -369,7 +380,7 @@ std::string span_text(const Span& s) {
         case Footing::Fading:    line = "missing on the last clean look; one more to be sure"; break;
         case Footing::Claimed:   line = "said to be gone; delr has not seen that"; break;
         case Footing::Dropped:   line = "you stopped chasing it; not seen gone"; break;
-        case Footing::Down:      line = "down"; break;
+        case Footing::Down:      line = s.pasted ? "down, going partly by pages you pasted" : "down"; break;
         case Footing::Replaced:  line = "came back, and is tracked again as a new case"; break;
     }
     if (!s.gone_on.empty())  line += ", first seen gone " + s.gone_on;

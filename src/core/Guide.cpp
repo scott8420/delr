@@ -79,7 +79,8 @@ Guide guide_for(Topic t) {
             "new, and how long one takes to come down after you ask.\n\n"
             "Every doubt counts as still listed. A page delr could not see, a "
             "single clean absence, a company's letter and a listing you gave "
-            "up on all stay in the count until delr's own checks say gone. "
+            "up on all stay in the count until delr has read for itself that "
+            "you are gone, off its own fetch or a page you pasted. "
             "So the number can be too high and should not be too low.",
             {},
             "\"Found\" is the day you added a listing, not the day it went up, "

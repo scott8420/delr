@@ -1,5 +1,7 @@
 // The checks for core/Trend. Called from selftest::run().
 #include "core/Intake.hpp"
+#include "core/Landing.hpp"
+#include "core/PageRules.hpp"
 #include "core/Trend.hpp"
 
 #include <cstdio>
@@ -137,6 +139,27 @@ void trend_checks(void (*check)(bool, const std::string&)) {
         check(t.dropped == 1, "giving up on a listing does not take it down");
         check(t.listed == 3, "a relisted case nothing carries forward still counts");
         check(t.months.back().listed == 3, "and the history agrees with all three");
+    }
+
+    {
+        // Closed on two pages pasted out of a browser, no fetch by delr.
+        World w;
+        w.add("a1", "a", "2026-01-01");
+        w.file("a1", "2026-01-02");
+        for (const char* day : {"2026-01-12", "2026-01-20"}) {
+            Case& k = w.at("a1");
+            const Status was = k.status;
+            k = apply_pasted(k, PageVerdict::Absent, day, 45);
+            w.log(entry_pasted(k, day));
+            for (Entry e : land_belief(w.c, "a1", was, day, 45).entries) w.log(e);
+        }
+        const Trend t = trend_for(w.c, w.j, "2026-03-15");
+        check(t.listed == 0 && t.down == 1 && t.claimed == 0,
+              "a removal read off pasted pages is down, not a claim");
+        check(t.undated == 0 && t.months[0].down == 1 && t.median_days == 10,
+              "with its dates, measured to the first pasted absence");
+        check(t.pasted == 1 && says(t, "pages you pasted"),
+              "and the page says what it rests on");
     }
 
     // ── Down, back, and counted once ────────────────────────────────────────

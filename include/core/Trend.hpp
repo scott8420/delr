@@ -46,7 +46,7 @@ enum class Footing {
     Fading,     // our last clean look did not find it, and once is not enough
     Claimed,    // marked removed on somebody's word, not on our own fetch
     Dropped,    // you stopped chasing it; nobody saw it go
-    Down,       // our own fetches say gone
+    Down,       // delr read it as gone, off fetches or off pages you pasted
     Replaced    // came back; its successor carries the count
 };
 
@@ -76,6 +76,11 @@ struct Span {
     std::string down_on;
     std::string replaced_on;  // when the successor opened
 
+    // Down, and at least one of the absences behind it came off a pasted page.
+    // It leaves the count, because delr did the reading, and it is said aloud,
+    // because delr did not do the fetching.
+    bool pasted = false;
+
     // Down, and the journal has no row saying when. Counted as down today and
     // left out of all history, because `last_verified` moves with every recheck
     // and would make one old removal look recent forever.
@@ -95,7 +100,7 @@ struct Month {
     int  sites    = 0;      // the same, counting each broker once
     int  found    = 0;
     int  returned = 0;
-    int  down     = 0;      // confirmed by our own fetches
+    int  down     = 0;      // delr read it as gone
 };
 
 enum class Direction {
@@ -113,6 +118,7 @@ struct Trend {
     int seen = 0, unchecked = 0, fading = 0, claimed = 0, dropped = 0;
     int blind   = 0;   // of `listed`: the last attempt could not see
     int down    = 0;   // gone, and still gone as far as we know
+    int pasted  = 0;   // of `down`: rests partly on pages you pasted
     int undated = 0;   // of `down`: no date, so not in the history
 
     // The last `window_days`, today included, against the count before them.

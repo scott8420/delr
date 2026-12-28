@@ -720,6 +720,117 @@ int run() {
               "two dead URLs are not two clean absences -- a retired slug is not a removal");
     }
 
+    std::printf("\na page the user pasted\n");
+    {
+        const Case k = mkcase("spokeo-20260115", "spokeo");
+        const Case one = apply_pasted(k, PageVerdict::Absent, "2026-03-01", 45);
+        check(one.outcome == Outcome::NotFound && one.clean_absences == 1 &&
+                  one.pasted_absences == 1 && one.last_verified == "2026-03-01" &&
+                  one.next_check == "2026-04-15",
+              "a pasted absence is a look, and is counted as a pasted one");
+        check(promotion_for(one) == Promotion::None, "one of them closes nothing");
+
+        const Case again = apply_pasted(one, PageVerdict::Absent, "2026-03-01", 45);
+        check(again.clean_absences == 1 && promotion_for(again) == Promotion::None,
+              "pasting it twice in a day is still one look");
+        check(apply_pasted(one, PageVerdict::Absent, "2026-02-01", 45).clean_absences == 1,
+              "and so is pasting it with the clock set back");
+
+        const Case two = apply_pasted(one, PageVerdict::Absent, "2026-03-02", 45);
+        const Case done = apply_promotion(two);
+        check(done.status == Status::Removed &&
+                  done.provenance == Provenance::PagePasted,
+              "two on different days close the case, marked page-pasted");
+        check(caseload_validate(Caseload{done}).empty(), "and it validates");
+
+        const Case mixed = apply_check(one, Outcome::NotFound, Reason::None,
+                                       "2026-04-15", 45);
+        check(apply_promotion(mixed).provenance == Provenance::PagePasted,
+              "a streak with one paste in it is not self-verified");
+
+        Case claimed = k;
+        claimed.provenance = Provenance::BrokerClaim;
+        claimed = apply_pasted(claimed, PageVerdict::Absent, "2026-03-01", 45);
+        check(promotion_for(claimed) == Promotion::None,
+              "a broker's claim does not stand in for a second look at a paste");
+        claimed = apply_pasted(claimed, PageVerdict::Absent, "2026-03-02", 45);
+        check(promotion_for(claimed) == Promotion::Removed, "a second look does");
+
+        const Case seen = apply_pasted(one, PageVerdict::Present, "2026-03-02", 45);
+        check(seen.outcome == Outcome::Listed && seen.clean_absences == 0 &&
+                  seen.pasted_absences == 0,
+              "a pasted sighting wipes both counts");
+        check(promotion_for(apply_pasted(done, PageVerdict::Present,
+                                         "2026-06-01", 45)) == Promotion::Returned,
+              "and one on a removed case says it is back");
+
+        bool others_ignored = true;
+        for (PageVerdict v : {PageVerdict::NeedleAbsent, PageVerdict::NoRule,
+                              PageVerdict::NoNeedles, PageVerdict::Unfingerprinted,
+                              PageVerdict::Ambiguous, PageVerdict::Silent,
+                              PageVerdict::Empty, PageVerdict::FunnelOnly}) {
+            const Case n = apply_pasted(k, v, "2026-03-01", 45);
+            if (pasted_verdict_counts(v) || n.outcome != Outcome::Never ||
+                !n.last_attempt.empty() || n.clean_absences != 0)
+                others_ignored = false;
+        }
+        check(others_ignored,
+              "nothing else counts -- least of all the right site without your "
+              "details on it, which a paste cannot tell from the wrong page");
+
+        Case walled = k;
+        walled.consecutive_failures = 3;
+        check(apply_pasted(walled, PageVerdict::Absent, "2026-03-01", 45)
+                      .consecutive_failures == 3,
+              "a paste does not say our own fetches work");
+        check(apply_pasted(k, PageVerdict::Absent, "not a date", 45).outcome ==
+                  Outcome::Never,
+              "and without a date nothing is recorded");
+
+        const std::string f = tmp_path("delr_pasted_cases.json");
+        check(caseload_save(f, Caseload{done}), "a page-pasted case saves");
+        const Caseload back = caseload_load(f);
+        check(back.size() == 1 && back[0].pasted_absences == 2 &&
+                  back[0].provenance == Provenance::PagePasted,
+              "and comes back with its count and its provenance");
+        std::filesystem::remove(f);
+
+        Case bad = one;
+        bad.pasted_absences = 2;
+        check(!caseload_validate(Caseload{bad}).empty(),
+              "more pasted absences than absences is caught");
+
+        // The history.
+        Entry e = entry_pasted(one, "2026-03-01");
+        e.seq = 1;
+        check(e.kind == Kind::Pasted && e.outcome == Outcome::NotFound &&
+                  journal_validate(Journal{e}).empty(),
+              "the journal has its own row for a paste");
+        check(kind_from(kind_name(Kind::Pasted)) == Kind::Pasted,
+              "whose name round-trips");
+        const Tally t = journal_tally(Journal{e});
+        check(t.pasted == 1 && t.checked == 0 && t.clean == 0,
+              "and it is not counted as a visit to the broker");
+        Entry hollow = e;
+        hollow.outcome = Outcome::Indeterminate;
+        check(!journal_validate(Journal{hollow}).empty(),
+              "a pasted row without an answer is caught");
+
+        Entry wall = entry_checked(
+            apply_check(k, Outcome::Indeterminate, Reason::ClientBlocked,
+                        "2026-02-01", 45), "2026-02-01");
+        wall.seq = 1;
+        e.seq = 2;
+        check(journal_walled_since(Journal{wall, e}, k.id) == "2026-02-01",
+              "a paste does not bring down a wall");
+        Entry still = entry_pasted(seen, "2026-03-02");
+        still.seq = 3;
+        const Entry* hit = journal_checked_after(Journal{wall, e, still}, k.id,
+                                                 "2026-02-15", Outcome::Listed);
+        check(hit && hit->seq == 3,
+              "and a pasted sighting can contradict a broker's claim");
+    }
+
     std::printf("\nwhen the record comes back\n");
     {
         Case k = mkcase("spokeo-20260115", "spokeo");
@@ -4833,7 +4944,7 @@ int run() {
     {
         const std::vector<Topic> all = guide_topics();
 
-        check(all.size() == 11, "every topic is listed");
+        check(all.size() == 12, "every topic is listed");
 
         {
             bool titled = true, bodied = true, named = true;

@@ -67,7 +67,13 @@ enum class Provenance {
     None,          // nobody has claimed anything
     BrokerClaim,   // the broker says so
     PlatformClaim, // a state platform (DROP) relays the broker's declaration
-    SelfVerified   // WE fetched the page and it was gone. The only evidence.
+    // delr read the broker's own words that the record is gone, off a page a
+    // PERSON copied out of their browser. Our judgment, their witness: delr
+    // cannot know the page came from the listing's address or when it was
+    // copied. Stronger than any claim by the broker, weaker than our own fetch,
+    // and never shown as if it were one. See `apply_pasted` in core/PageRules.
+    PagePasted,
+    SelfVerified   // WE fetched the page and it was gone. The best evidence.
 };
 
 // ── What the last check actually saw ─────────────────────────────────────────
@@ -246,7 +252,8 @@ struct Case {
     // first_seen   -- when YOU found the listing
     // requested    -- when the opt-out went out
     // last_attempt -- when we last TRIED, however it went
-    // last_verified-- when we last fetched cleanly. The one that means anything.
+    // last_verified-- when we last READ the page cleanly, fetched or pasted. The
+    //                 one that means anything.
     // next_check   -- when it comes due
     std::string first_seen, requested, last_attempt, last_verified, next_check;
 
@@ -262,6 +269,12 @@ struct Case {
     // here" and "the page is missing" is the difference between removal and a
     // rename.
     int clean_absences = 0;
+
+    // How many of `clean_absences` came off a page the user pasted rather than
+    // one we fetched. Zeroed by the same sighting that zeroes the streak. It is
+    // what stops a promotion that leaned on a paste from calling itself
+    // SelfVerified.
+    int pasted_absences = 0;
 
     std::vector<Field> exposes;    // observed on this listing
     std::string supersedes;        // the case this one replaces, after a relist
@@ -357,6 +370,10 @@ struct PromotionRule {
     // evidence on its own -- the whole app exists because it is not -- but our
     // own clean fetch AGREEING with a claim is two independent sources, and
     // that is a different thing from one source twice.
+    //
+    // It does not apply to a streak with a pasted page in it. There the look
+    // itself rests on somebody's word, and a claim plus a paste is no fetch at
+    // all: two absences are required, whatever anyone has said.
     bool claim_counts_as_one = true;
 };
 
@@ -372,7 +389,8 @@ const char* promotion_name(Promotion p);
 // Pure, and reads only what is already on the case. Terminal cases yield None.
 Promotion promotion_for(const Case& c, const PromotionRule& r = {});
 
-// Apply a Promotion::Removed: status Removed, provenance SelfVerified. Anything
+// Apply a Promotion::Removed: status Removed, provenance SelfVerified, or
+// PagePasted when any absence in the streak came off a pasted page. Anything
 // else comes back untouched -- Returned deliberately included, because a return
 // is two rows (the old case ends, a successor opens) and no single-case edit
 // can express it honestly. `caseload_record_return()` in core/Intake does that
@@ -392,9 +410,11 @@ std::string log_ref(const Case& c);
 //   - ids present and unique; broker_id and url present
 //   - every date well-formed, and ordered (first_seen <= requested <= ...)
 //   - Indeterminate carries a Reason; every other outcome carries none
-//   - Removed carries a Provenance, and SelfVerified requires a last_verified
+//   - Removed carries a Provenance, and SelfVerified and PagePasted require a
+//     last_verified
 //   - Relisted carries a successor's supersedes elsewhere -- not checkable here
 //   - consecutive_failures and clean_absences >= 0
+//   - pasted_absences between 0 and clean_absences
 std::vector<std::string> caseload_validate(const Caseload& c);
 
 // Persistence pump. First-run tolerant: a missing file is an empty caseload,

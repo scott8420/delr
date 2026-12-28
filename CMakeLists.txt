@@ -225,6 +225,9 @@ add_executable(delr
         # "prove who you are") are exactly the two whose consequences are not
         # guessable from the label.
         src/ReplyDialog.cpp
+        # A listing page copied out of a browser, judged by core/PageRules. The
+        # check for sites that refuse delr's own fetch.
+        src/PasteDialog.cpp
         # The tunnel settings window -- the s7 blocker. A window of its own for
         # the same reason as the one above: its own lifetime, its own state,
         # and a worker thread the Shell has no business owning.

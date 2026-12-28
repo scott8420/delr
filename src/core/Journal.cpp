@@ -19,6 +19,7 @@ const char* kind_name(Kind k) {
     switch (k) {
         case Kind::Opened:   return "opened";
         case Kind::Checked:  return "checked";
+        case Kind::Pasted:   return "pasted";
         case Kind::Declined: return "declined";
         case Kind::Changed:  return "changed";
         case Kind::Filed:    return "filed";
@@ -31,6 +32,7 @@ const char* kind_name(Kind k) {
 Kind kind_from(const std::string& s) {
     if (s == "opened")   return Kind::Opened;
     if (s == "checked")  return Kind::Checked;
+    if (s == "pasted")   return Kind::Pasted;
     if (s == "declined") return Kind::Declined;
     if (s == "changed")  return Kind::Changed;
     if (s == "filed")    return Kind::Filed;
@@ -62,6 +64,12 @@ Entry entry_checked(const Case& k, const std::string& today) {
     Entry e = base_of(k, Kind::Checked, today);
     e.outcome = k.outcome;
     e.reason  = k.reason;
+    return e;
+}
+
+Entry entry_pasted(const Case& k, const std::string& today) {
+    Entry e = base_of(k, Kind::Pasted, today);
+    e.outcome = k.outcome;
     return e;
 }
 
@@ -170,7 +178,8 @@ const Entry* journal_checked_after(const Journal& j, const std::string& case_id,
     // would let a check that predates the claim contradict it.
     if (case_id.empty() || !date_valid(iso)) return nullptr;
     for (const auto& e : j) {
-        if (e.case_id != case_id || e.kind != Kind::Checked) continue;
+        if (e.case_id != case_id) continue;
+        if (e.kind != Kind::Checked && e.kind != Kind::Pasted) continue;
         if (e.outcome != o) continue;
         if (!date_valid(e.date)) continue;
         // Strictly after is wrong here and same-day is right: days precision is
@@ -246,6 +255,7 @@ Tally journal_tally(const Journal& j, const std::string& case_id) {
     for (const auto& e : j) {
         if (!case_id.empty() && e.case_id != case_id) continue;
 
+        if (e.kind == Kind::Pasted) { ++t.pasted; continue; }
         if (e.kind == Kind::Declined) { ++t.declined; ++t.ours; continue; }
         if (e.kind != Kind::Checked) continue;
 
@@ -308,6 +318,15 @@ std::vector<std::string> journal_validate(const Journal& j) {
                     problems.push_back(ref + ": indeterminate without a reason");
                 if (e.outcome != Outcome::Indeterminate && e.reason != Reason::None)
                     problems.push_back(ref + ": reason on a non-indeterminate outcome");
+                break;
+
+            case Kind::Pasted:
+                // Only an answer is ever recorded off a paste, so anything else
+                // here was not written by `entry_pasted`.
+                if (e.outcome != Outcome::Listed && e.outcome != Outcome::NotFound)
+                    problems.push_back(ref + ": pasted without an answer");
+                if (e.reason != Reason::None)
+                    problems.push_back(ref + ": pasted carries a reason");
                 break;
 
             case Kind::Declined:

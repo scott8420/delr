@@ -85,6 +85,8 @@ std::string allowance_file() {
     return join(state_dir(), "allowance.json");
 }
 
+std::string lock_file() { return join(state_dir(), "delr.lock"); }
+
 std::string profile_file() {
     if (const char* e = env_or_null("DELR_PROFILE")) return e;
     return join(state_dir(), "profile.json");

@@ -17,6 +17,7 @@
 #include "core/Notices.hpp"
 #include "core/Intake.hpp"
 #include "core/Journal.hpp"
+#include "core/Landing.hpp"
 #include "core/PageRules.hpp"
 #include "core/Probe.hpp"
 #include "core/Profile.hpp"
@@ -26,6 +27,7 @@
 #include "net/Fetch.hpp"
 #include "net/Observer.hpp"
 #include "Paths.hpp"
+#include "StateLock.hpp"
 
 #include <cstdio>
 #include <algorithm>
@@ -5040,6 +5042,50 @@ int run() {
                   "a check delr started is marked as delr's in the history");
             std::filesystem::remove(jf);
         }
+    }
+
+    // ── core/Landing -- what a finished check changes ────────────────────────
+    std::printf("\n\ncore/Landing -- what a finished check changes\n");
+    {
+        const std::string d1 = "2026-03-02", d2 = "2026-04-16", d3 = "2026-05-31";
+        Caseload c{mkcase("a", "plain")};
+        c[0].status = Status::Requested;
+
+        Landing l = land_check(c, "a", true, PageVerdict::Present, d1, 45, true);
+        check(l.found && l.entries.size() == 1 &&
+                  l.entries[0].kind == Kind::Declined && l.entries[0].unattended &&
+                  c[0].consecutive_failures == 0 && c[0].outcome != Outcome::Listed,
+              "our own outage is recorded as declined, whatever the page slot held");
+
+        l = land_check(c, "a", false, PageVerdict::Absent, d1, 45, false);
+        check(l.entries.size() == 1 && l.promotion == Promotion::None &&
+                  c[0].status == Status::Requested,
+              "one clean absence is not a removal");
+        l = land_check(c, "a", false, PageVerdict::Absent, d2, 45, true);
+        check(l.promotion == Promotion::Removed && c[0].status == Status::Removed &&
+                  l.entries.size() == 2 && l.entries[0].kind == Kind::Checked &&
+                  l.entries[1].kind == Kind::Changed &&
+                  l.entries[1].from == Status::Requested,
+              "the second is, and the sighting is written before the belief");
+
+        l = land_check(c, "a", false, PageVerdict::Present, d3, 45, true);
+        check(!l.successor_id.empty() && c.size() == 2 &&
+                  c[0].status == Status::Relisted && l.entries.size() == 3 &&
+                  l.entries[1].other_id == l.successor_id &&
+                  l.entries[2].kind == Kind::Opened,
+              "a listing that comes back closes the old case and opens a new one");
+        check(!land_check(c, "nobody", false, PageVerdict::Present, d3, 45, true).found &&
+                  c.size() == 2,
+              "a case that is gone changes nothing");
+    }
+    {
+        const std::string f = tmp_path("delr_selftest.lock");
+        delr::StateLock window(f), timer(f);
+        check(window.try_acquire() && !timer.try_acquire(),
+              "while the window holds the state files a timed run stands down");
+        window.release();
+        check(timer.try_acquire(), "and gets its turn once the window closes");
+        std::filesystem::remove(f);
     }
 
     // ── core/Notices -- whose work is in this binary ─────────────────────────

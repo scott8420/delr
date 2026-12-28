@@ -2,6 +2,7 @@
 #include "Paths.hpp"
 #include "importer.hpp"
 #include "netcheck.hpp"
+#include "rundue.hpp"
 #include "core/Notices.hpp"
 #include "selftest.hpp"
 
@@ -54,6 +55,10 @@ int main(int argc, char** argv) {
             const std::string proxy = (i + 2 < argc) ? argv[i + 2] : std::string{};
             return delr::netcheck::run(iface, proxy);
         }
+
+        // One due recheck and out, for a timer. Allowed only by what the user
+        // saved in the window.
+        if (std::strcmp(argv[i], "--run-due") == 0) return delr::rundue::run();
 
         // The roster from the state's own CSV. A maintainer refreshing the
         // shipped asset and a user who would rather build it themselves run

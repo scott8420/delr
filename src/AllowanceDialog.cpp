@@ -82,7 +82,7 @@ void AllowanceDialog::build() {
 
     m_limits.add_css_class("dim-label");
     m_limits.set_text(
-        "This works while delr is open. Each check still goes through your "
+        "This works while delr is open, and on a timer if you set one up. Each check still goes through your "
         "tunnel or does not go, and is marked in the history as delr's own. "
         "Listings delr has no page rule for are left for you.");
 

@@ -6,6 +6,7 @@
 #include "TeachDialog.hpp"
 #include "EgressDialog.hpp"
 #include "Panel.hpp"
+#include "StateLock.hpp"
 
 namespace delr { class AboutWindow; }
 #include "widgets/Widgets.hpp"
@@ -418,7 +419,6 @@ private:
     core::EgressPolicy      m_job_policy;
     core::PageRule          m_job_rule;
     bool                    m_job_has_rule = false;
-    core::EgressObservation m_job_obs;
     core::Verdict           m_job_verdict = core::Verdict::Unconfigured;
     net::FetchError         m_job_error = net::FetchError::NotBuilt;
     bool                    m_job_ours  = true;   // pessimistic: nothing judged yet
@@ -454,6 +454,10 @@ private:
     // default-constructed policy refuses everything, so a first run with no
     // file on disk is a program that will not fetch -- which is correct.
     core::EgressPolicy m_egress;
+
+    // Ours to write for as long as the window is open, so a timed
+    // `--run-due` stands down instead of having its work overwritten.
+    StateLock m_state_lock;
 
     core::Allowance       m_allowance;
     // Rechecked unprompted today, so nothing is fetched twice in a day.

@@ -197,7 +197,7 @@ Guide guide_for(Topic t) {
             "When the time runs out it goes back to waiting for you. Change it "
             "from \"What delr may do\" in the menu.",
             {},
-            "It works while delr is open, one listing every few minutes. "
+            "It works while delr is open, one listing every few minutes, and on a timer if you set one up (see the README). "
             "Listings delr could not read anyway are left for you, because a "
             "visit the company records and delr learns nothing from is a bad "
             "trade. It sends no email."

@@ -89,6 +89,9 @@ std::string egress_file();
 // may do on its own; absent means nothing.
 std::string allowance_file();
 
+// Held by whichever process may write the caseload. See StateLock.hpp.
+std::string lock_file();
+
 // `DELR_PROFILE` wins outright, else the file inside `state_dir`.
 //
 // The most sensitive file this program writes, and the reason it is listed

@@ -59,6 +59,7 @@
 
 #include "net/Observer.hpp"
 
+#include <glibmm/datetime.h>
 #include <glibmm/miscutils.h>
 #include <gtkmm/listboxrow.h>
 
@@ -171,8 +172,38 @@ void Shell::decline_check(const core::Case& k, core::Reason r) {
             "  (The history could not be written -- see the log.)"));
 }
 
-void Shell::start_check(const core::Case& k) {
+// ── The timer's turn ─────────────────────────────────────────────────────────
+// One listing per tick, through the same `start_check` the button uses, so the
+// tunnel gate and the recording are the same code and not a second copy.
+bool Shell::on_unattended_tick() {
+    // First, and even when nothing will run: this is what makes the line change
+    // when a grant runs out with the window open.
+    paint_allowance_line();
+    if (checking() || !m_egress_ok) return true;
+    if (now_monotonic_s() < m_unattended_not_before) return true;
+
+    const std::string day = today();
+    if (day != m_unattended_day) {
+        m_unattended_day = day;
+        m_unattended_tried.clear();
+    }
+
+    const std::int64_t now_s = Glib::DateTime::create_now_utc().to_unix();
+    const core::Case* k = core::allowance_next_recheck(
+        m_allowance, m_caseload, m_rules, !core::profile_is_empty(m_profile),
+        m_unattended_tried, day, now_s);
+    if (!k) return true;
+
+    m_unattended_tried.insert(k->id);
+    if (auto lg = log::get(log::Area::Cases))
+        lg->info("check: case:{} unattended", k->id);
+    start_check(*k, true);
+    return true;
+}
+
+void Shell::start_check(const core::Case& k, bool unattended) {
     if (checking()) return;
+    m_job_unattended = unattended;
     if (m_check_worker.joinable()) m_check_worker.join();   // the previous, finished
 
     m_job_case_id = k.id;
@@ -217,7 +248,8 @@ void Shell::start_check(const core::Case& k) {
     m_checking = true;
     refresh_check_button();      // insensitive HERE, on the main thread
     m_check_state.set_text(
-        "Checking… preflighting the tunnel first, then fetching the page.");
+        std::string(unattended ? "Rechecking a due listing… " : "Checking… ") +
+        "preflighting the tunnel first, then fetching the page.");
 
     m_check_worker = std::thread([this] {
         const std::int64_t now = now_monotonic_s();
@@ -319,9 +351,13 @@ void Shell::on_check_done() {
     if (m_job_ours) {
         core::Entry e = core::entry_declined(m_caseload[at],
                                              m_caseload[at].reason, today());
+        e.unattended = m_job_unattended;
+        // An hour. See the member.
+        if (m_job_unattended) m_unattended_not_before = now_monotonic_s() + 3600;
         kept = record_entry(e);
     } else {
         core::Entry e = core::entry_checked(m_caseload[at], today());
+        e.unattended = m_job_unattended;
         kept = record_entry(e);
     }
 
@@ -432,7 +468,8 @@ void Shell::on_check_done() {
     // The result saved; only the record of it did not. Said out loud rather
     // than swallowed: an app whose entire pitch is that it keeps the history
     // nobody else keeps does not get to lose a line quietly.
-    m_check_state.set_text(who + ": " + said + news + history +
+    m_check_state.set_text(std::string(m_job_unattended ? "Rechecked by delr. " : "") +
+        who + ": " + said + news + history +
         (kept ? "" : "  (The history could not be written — see the log.)"));
 }
 

@@ -24,6 +24,7 @@ Shell::Shell()
       m_roster_list("shell.roster.list"),
       m_cases_page("shell.cases", Gtk::Orientation::VERTICAL),
       m_egress_status("shell.cases.egress"),
+      m_allowance_status("shell.cases.allowance"),
       m_cases_status("shell.cases.status"),
       m_cases_exposure("shell.cases.exposure"),
       m_cases_maintenance("shell.cases.maintenance"),
@@ -67,6 +68,7 @@ Shell::Shell()
 Shell::~Shell() {
     m_add_dialog.set_visible(false);
     m_egress_dialog.set_visible(false);
+    m_allowance_dialog.set_visible(false);
     // And this one, before anything it holds goes away: hiding is what clears
     // the two broker pages it may still be carrying.
     m_teach_dialog.set_visible(false);
@@ -94,6 +96,7 @@ void Shell::build_ui() {
     // prove it with.
     on_reload_profile();
     on_reload_egress();   // last: it decides whether the check button is live
+    on_reload_allowance();
 }
 
 }  // namespace delr

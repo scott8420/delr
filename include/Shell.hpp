@@ -1,5 +1,6 @@
 #pragma once
 #include "AddCaseDialog.hpp"
+#include "AllowanceDialog.hpp"
 #include "ComposeDialog.hpp"
 #include "ReplyDialog.hpp"
 #include "TeachDialog.hpp"
@@ -8,6 +9,7 @@
 
 namespace delr { class AboutWindow; }
 #include "widgets/Widgets.hpp"
+#include "core/Allowance.hpp"
 #include "core/Broker.hpp"
 #include "core/Case.hpp"
 #include "core/Chase.hpp"
@@ -26,6 +28,7 @@ namespace delr { class AboutWindow; }
 
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -90,6 +93,10 @@ private:
     void on_case_selected();                  // category: handler: a row was picked
     void on_egress_settings();                // category: handler: open the tunnel settings
     void on_egress_saved(core::EgressPolicy p);  // category: handler: persist + repaint
+    void on_allowance_settings();             // category: handler: what delr may do on its own
+    void on_allowance_saved(core::Allowance a);  // category: handler: persist + repaint
+    void on_reload_allowance();               // category: handler: re-read the grant from disk
+    void paint_allowance_line();              // category: handler: what is in force right now
     void on_dump_registry();
     // The panel follows the page. One place decides which leaf is resting, and
     // it is driven by the stack rather than set at each of the four call sites
@@ -130,7 +137,12 @@ private:
 
     void on_check_now();                      // category: work: start a check
     void on_check_done();                     // category: work: apply what came back
-    void start_check(const core::Case& k);    // category: work: fill the slot and go
+    // `unattended` when delr started it under an allowance; it goes into the
+    // history and changes nothing about how the check runs.
+    void start_check(const core::Case& k, bool unattended = false);  // category: work: fill the slot and go
+    // The timer's turn: start at most one due check, if allowed. Always true,
+    // so the timer keeps going across grants.
+    bool on_unattended_tick();                // category: work: one recheck, if allowed
     bool checking() const { return m_checking; }
     // Enables the button. Selection + a policy the validator does not complain
     // about; the judgment is `egress_policy_validate`'s, not this file's.
@@ -215,6 +227,9 @@ private:
     // `naked_exit` while open -- so it clears on hide, like the one above.
     EgressDialog m_egress_dialog;
 
+    // What delr may do on its own. A member like the rest.
+    AllowanceDialog m_allowance_dialog;
+
     // The request window. A member for the same reason as the two above, and
     // the one with the strongest claim on "hiding clears" -- see its header.
     ComposeDialog m_compose_dialog;
@@ -271,6 +286,9 @@ private:
     // check button here, and a page offering to check with no tunnel
     // configured would be offering something that cannot happen.
     widgets::Reported       m_egress_status;
+    // What delr may do unprompted, always on show: a program acting by itself
+    // should not need a menu opened to find that out.
+    widgets::Reported       m_allowance_status;
     widgets::Reported       m_cases_status;
     widgets::Label          m_cases_exposure;
     // The maintenance queue: listings we fetched and could not READ. Its own
@@ -391,6 +409,7 @@ private:
     // holds -- lives in one stack frame and dies with it. What crosses the
     // thread boundary is a verdict.
     bool                    m_checking = false;
+    bool                    m_job_unattended = false;
     std::thread             m_check_worker;
     Glib::Dispatcher        m_check_done;
 
@@ -435,6 +454,15 @@ private:
     // default-constructed policy refuses everything, so a first run with no
     // file on disk is a program that will not fetch -- which is correct.
     core::EgressPolicy m_egress;
+
+    core::Allowance       m_allowance;
+    // Rechecked unprompted today, so nothing is fetched twice in a day.
+    std::set<std::string> m_unattended_tried;
+    std::string           m_unattended_day;
+    // Not before this (monotonic seconds). Set when our own tunnel refuses:
+    // each refusal moves a listing to tomorrow, and carrying on would do that
+    // to all of them over one dropped connection.
+    std::int64_t          m_unattended_not_before = 0;
 };
 
 }  // namespace delr

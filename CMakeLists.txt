@@ -87,6 +87,9 @@ add_library(delr_core STATIC
     # AWAY from the user, which is why every optional disclosure in it is off
     # by default -- and why nothing here or above it opens a socket.
     src/core/Compose.cpp
+    # How much of the above delr may start without being asked, and until when.
+    # Every doubtful reading of a grant is a no.
+    src/core/Allowance.cpp
     # The pure half of the observer: everything between the bytes a syscall
     # hands back and the observation Egress judges. The syscalls themselves
     # land above this library; what their output MEANS is decided here, where
@@ -225,6 +228,9 @@ add_executable(delr
         # "prove who you are") are exactly the two whose consequences are not
         # guessable from the label.
         src/ReplyDialog.cpp
+        # What delr may do on its own, and for how long. Arranges the choices;
+        # core/Allowance decides what they mean.
+        src/AllowanceDialog.cpp
         # The tunnel settings window -- the s7 blocker. A window of its own for
         # the same reason as the one above: its own lifetime, its own state,
         # and a worker thread the Shell has no business owning.

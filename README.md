@@ -71,6 +71,13 @@ a decade of accretion, and the address from three moves ago is often the one tha
 finds you. delr asks for a birth *year* and not a date of birth, because a year
 disambiguates you from the other person with your name and that is the whole job.
 
+**delr can act on its own, if you say so.** By default it starts nothing by
+itself. "What delr may do" in the menu lets it recheck your listings as they
+come due, for a day, a week, 30 days, or until you turn it off; when the time
+runs out it goes back to waiting for you. It works while delr is open, uses the
+same tunnel gate as the button, skips pages it has no rule to read, and marks
+each check it started in the history. It sends no email.
+
 ## Build
 
 ```
@@ -135,6 +142,7 @@ Stub. What exists and is exercised:
 | The maintenance queue -- listings fetched and not readable | `src/Shell_handlers.cpp` | compiles; **unverified visually** |
 | Follows the desktop light/dark preference | `include/Appearance.hpp`, `src/Appearance.cpp` | working |
 | Core checks (`delr --selftest`) | `src/selftest.cpp` | 1080 pass / 0 fail, run on demand |
+| What delr may do on its own, with an end date | `include/core/Allowance.hpp`, `src/core/Allowance.cpp` | exercised |
 | One real preflight, printing no addresses (`delr --netcheck [wg0]`) | `src/netcheck.cpp` | works, against the saved policy or an ad-hoc one |
 | Tunnel settings: interface, lookups, proxy, trusted exits, baseline, preflight | `include/EgressDialog.hpp`, `src/EgressDialog.cpp` | compiles; **unverified visually** |
 | App shell, sidebar + stack, roster page | `src/Shell*.cpp` | compiles; **unverified visually** |

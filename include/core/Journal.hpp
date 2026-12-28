@@ -198,6 +198,12 @@ struct Entry {
     // ONE event about two rows -- the same reason `caseload_record_return`
     // does both halves in one call.
     std::string other_id;
+
+    // Checked and Declined: delr started this itself, under an allowance,
+    // rather than a person pressing the button. "What did it do while I was
+    // away" is a question a program acting alone owes an answer to. Written
+    // only when true, so an absent key means a person.
+    bool unattended = false;
 };
 
 using Journal = std::vector<Entry>;

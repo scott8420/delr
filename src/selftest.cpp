@@ -6,6 +6,7 @@
 // and build.sh invokes it after every build, so a broken core fails the build
 // rather than waiting for someone to remember a second executable exists.
 #include "selftest.hpp"
+#include "core/Allowance.hpp"
 #include "core/Broker.hpp"
 #include "core/Case.hpp"
 #include "core/Chase.hpp"
@@ -4833,7 +4834,7 @@ int run() {
     {
         const std::vector<Topic> all = guide_topics();
 
-        check(all.size() == 11, "every topic is listed");
+        check(all.size() == 12, "every topic is listed");
 
         {
             bool titled = true, bodied = true, named = true;
@@ -4908,6 +4909,136 @@ int run() {
             // trims one, the drawing and the words stop agreeing.
             const Guide g = guide_for(Topic::Lifecycle);
             check(g.steps.size() == 6, "the lifecycle still has its six stages");
+        }
+    }
+
+    // ── core/Allowance -- what delr may do unprompted ────────────────────────
+    std::printf("\n\ncore/Allowance -- what delr may do on its own\n");
+    {
+        const std::int64_t t0  = 1800000000;
+        const std::int64_t day = 24 * 60 * 60;
+
+        check(!allowance_in_force(Allowance{}, t0) &&
+                  !allowance_may(Allowance{}, Act::Recheck, t0),
+              "out of the box nothing is allowed");
+
+        const Allowance week = allowance_grant(Reach::Watch, 7, t0);
+        check(allowance_may(week, Act::Recheck, t0) &&
+                  allowance_may(week, Act::Recheck, t0 + 7 * day - 1),
+              "a week's grant holds for the week");
+        check(!allowance_may(week, Act::Recheck, t0 + 7 * day) &&
+                  allowance_expired(week, t0 + 7 * day),
+              "and stops on the second it runs out");
+        check(!allowance_may(week, Act::Recheck, t0 - 1),
+              "winding the clock back does not stretch it");
+
+        const Allowance standing = allowance_grant(Reach::Watch, 0, t0);
+        check(allowance_may(standing, Act::Recheck, t0 + 4000 * day) &&
+                  !allowance_expired(standing, t0 + 4000 * day),
+              "a standing grant lasts until it is taken back");
+        check(!allowance_in_force(allowance_grant(Reach::Ask, 0, t0), t0),
+              "granting nothing for ever is still nothing");
+
+        {
+            Allowance lost = week;
+            lost.until = 0;
+            check(!allowance_in_force(lost, t0 + 1),
+                  "a grant that lost its end date is void, not endless");
+            Allowance far = week;
+            far.until = t0 + 5000 * day;
+            check(!allowance_in_force(far, t0 + 1),
+                  "nor is an end date nobody could have picked honoured");
+        }
+
+        // Mail. If one of these fails because sending was built, the question
+        // to answer first is whether the user has been asked.
+        {
+            bool none = true;
+            for (Reach r : {Reach::Ask, Reach::Watch, Reach::FollowUp, Reach::Full})
+                for (Act a : {Act::SendFollowUp, Act::SendRequest})
+                    if (allowance_may(allowance_grant(r, 0, t0), a, t0)) none = false;
+            check(none, "no grant of any kind lets delr send mail");
+            check(!reach_built(Reach::FollowUp) && !reach_built(Reach::Full) &&
+                      reach_built(Reach::Watch),
+                  "and the window can offer rechecking only");
+        }
+
+        // The pump.
+        const std::string f = tmp_path("delr_allowance.json");
+        std::filesystem::remove(f);
+        std::string err;
+        check(allowance_load(f, &err).reach == Reach::Ask && err.empty(),
+              "no file is no permission, and not an error");
+        check(allowance_save(f, week), "a grant saves");
+        {
+            const Allowance b = allowance_load(f, &err);
+            check(err.empty() && b.reach == week.reach && b.until == week.until &&
+                      b.granted_at == week.granted_at && !b.standing,
+                  "and comes back the same");
+            const auto perms = std::filesystem::status(f).permissions();
+            check((perms & (std::filesystem::perms::group_all |
+                            std::filesystem::perms::others_all)) ==
+                      std::filesystem::perms::none,
+                  "readable and writable by its owner only");
+        }
+        check(!allowance_save(f, allowance_grant(Reach::Full, 7, t0)) &&
+                  allowance_load(f).reach == Reach::Watch,
+              "permission to send mail cannot be stored ahead of the feature");
+        for (const char* bad :
+             {"{", "[]", "{\"allowance\":{}}",
+              "{\"allowance\":{\"reach\":\"watch\",\"granted_at\":1,"
+              "\"standing\":\"yes\"}}",
+              "{\"allowance\":{\"reach\":\"everything\",\"granted_at\":1,"
+              "\"standing\":true}}"}) {
+            { std::ofstream(f) << bad; }
+            check(!allowance_in_force(allowance_load(f), t0),
+                  std::string("damaged file allows nothing: ") + bad);
+        }
+        std::filesystem::remove(f);
+
+        // Which listing is next.
+        {
+            PageRule plain;  plain.broker_id = "plain";
+            PageRule needy;  needy.broker_id = "needy";  needy.needs_needle = true;
+            PageRule funnel; funnel.broker_id = "funnel"; funnel.funnel_only = true;
+            const PageRules rules{plain, needy, funnel};
+            Caseload c{mkcase("a", "plain"), mkcase("b", "needy"),
+                       mkcase("c", "funnel"), mkcase("d", "ruleless"),
+                       mkcase("e", "plain")};
+            c[1].next_check = "2026-02-01";   // the most overdue
+            c[4].next_check = "2026-09-01";   // not due
+            const std::string now = "2026-03-02";
+
+            const Case* k = allowance_next_recheck(week, c, rules, true, {}, now, t0);
+            check(k && k->id == "b", "the most overdue readable listing goes first");
+            k = allowance_next_recheck(week, c, rules, false, {}, now, t0);
+            check(k && k->id == "a",
+                  "with no profile, a page that needs one is not visited");
+            check(!allowance_next_recheck(week, c, rules, true, {"a", "b"}, now, t0),
+                  "nothing is visited twice, unreadable, or before it is due");
+            check(!allowance_next_recheck(Allowance{}, c, rules, true, {}, now, t0) &&
+                      !allowance_next_recheck(week, c, rules, true, {}, now, t0 + 8 * day),
+                  "and without a live grant there is no next listing");
+            check(allowance_left_for_you(c, rules, true, now) == 2 &&
+                      allowance_left_for_you(c, rules, false, now) == 3,
+                  "what is left for the person is counted");
+        }
+
+        // The history says who started it.
+        {
+            const std::string jf = tmp_path("delr_allowance_journal.ndjson");
+            std::filesystem::remove(jf);
+            Case k = mkcase("a", "plain");
+            k.outcome = Outcome::Listed;
+            Entry mine = entry_checked(k, "2026-03-02");
+            Entry its  = entry_checked(k, "2026-03-02");
+            its.unattended = true;
+            journal_record(jf, mine);
+            journal_record(jf, its);
+            const Journal j = journal_load(jf);
+            check(j.size() == 2 && !j[0].unattended && j[1].unattended,
+                  "a check delr started is marked as delr's in the history");
+            std::filesystem::remove(jf);
         }
     }
 

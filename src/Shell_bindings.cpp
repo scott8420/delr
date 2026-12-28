@@ -1,6 +1,8 @@
 // Bindings -- what's wired to what. Actions only; the bodies are handlers.
 #include "Shell.hpp"
 
+#include <glibmm/main.h>
+
 namespace delr {
 
 void Shell::bind_actions() {
@@ -50,6 +52,7 @@ void Shell::bind_actions() {
         (void)a;
     }
     add_action("egress",        sigc::mem_fun(*this, &Shell::on_egress_settings));
+    add_action("allowance",     sigc::mem_fun(*this, &Shell::on_allowance_settings));
     add_action("dump-registry", sigc::mem_fun(*this, &Shell::on_dump_registry));
     add_action("about",         sigc::mem_fun(*this, &Shell::on_about));
     add_action("quit",          sigc::mem_fun(*this, &Shell::on_quit));
@@ -64,6 +67,13 @@ void Shell::bind_actions() {
     // Shell owns the path and the pump.
     m_egress_dialog.signal_saved().connect(
         sigc::mem_fun(*this, &Shell::on_egress_saved));
+
+    m_allowance_dialog.signal_saved().connect(
+        sigc::mem_fun(*this, &Shell::on_allowance_saved));
+    // How delr gets a turn when nobody has pressed anything. The tick asks
+    // whether it may each time; the timer itself grants nothing.
+    Glib::signal_timeout().connect_seconds(
+        sigc::mem_fun(*this, &Shell::on_unattended_tick), 120);
 
     // Third instance of the same seam: the window drafts, the user sends, and
     // the Shell is what writes down that they said they did.

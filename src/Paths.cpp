@@ -80,6 +80,11 @@ std::string egress_file() {
     return join(state_dir(), "egress.json");
 }
 
+std::string allowance_file() {
+    if (const char* e = env_or_null("DELR_ALLOWANCE")) return e;
+    return join(state_dir(), "allowance.json");
+}
+
 std::string profile_file() {
     if (const char* e = env_or_null("DELR_PROFILE")) return e;
     return join(state_dir(), "profile.json");

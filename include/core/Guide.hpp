@@ -81,6 +81,7 @@ enum class Topic {
     Teach,       // tell delr how to read a page
     Reply,       // record what came back
     SaveProfile, // write the profile to disk
+    Allowance,   // what delr may start without being asked
 
     // ── the whole shape ─────────────────────────────────────────────────────
     // The chart's own leaf. Reached from the panel's button rather than from a

@@ -188,6 +188,21 @@ Guide guide_for(Topic t) {
             k_not_sent
         };
 
+    case Topic::Allowance:
+        return {
+            "What delr may do on its own",
+            "Out of the box delr starts nothing by itself. You can let it "
+            "recheck your listings as they come due, for a day, a week, 30 "
+            "days, or until you turn it off.\n\n"
+            "When the time runs out it goes back to waiting for you. Change it "
+            "from \"What delr may do\" in the menu.",
+            {},
+            "It works while delr is open, one listing every few minutes. "
+            "Listings delr could not read anyway are left for you, because a "
+            "visit the company records and delr learns nothing from is a bad "
+            "trade. It sends no email."
+        };
+
     // ── the whole shape ─────────────────────────────────────────────────────
 
     case Topic::Lifecycle:
@@ -228,7 +243,7 @@ std::vector<Topic> guide_topics() {
     return {
         Topic::Roster, Topic::Cases, Topic::You, Topic::Tunnel,
         Topic::AddCase, Topic::Check, Topic::Compose, Topic::Teach,
-        Topic::Reply, Topic::SaveProfile,
+        Topic::Reply, Topic::SaveProfile, Topic::Allowance,
         Topic::Lifecycle,
     };
 }
@@ -245,6 +260,7 @@ const char* topic_name(Topic t) {
     case Topic::Teach:       return "teach";
     case Topic::Reply:       return "reply";
     case Topic::SaveProfile: return "save-profile";
+    case Topic::Allowance:   return "allowance";
     case Topic::Lifecycle:   return "lifecycle";
     }
     return "unknown";

@@ -85,6 +85,10 @@ std::string state_dir();
 std::string cases_file();
 std::string egress_file();
 
+// `DELR_ALLOWANCE` wins outright, else the file inside `state_dir`. What delr
+// may do on its own; absent means nothing.
+std::string allowance_file();
+
 // `DELR_PROFILE` wins outright, else the file inside `state_dir`.
 //
 // The most sensitive file this program writes, and the reason it is listed

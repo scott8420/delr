@@ -261,6 +261,41 @@ void Shell::build_pages() {
     m_stack.add(m_cases_page, "cases", "Cases");
 }
 
+// ── The trend page -- is it working ──────────────────────────────────────────
+// A sentence, what it rests on, the months, then each listing. All of it comes
+// from `core/Trend`; see `paint_trend`.
+void Shell::build_trend_page() {
+    m_trend_headline.set_xalign(0.0f);
+    m_trend_headline.set_wrap(true);
+    m_trend_headline.set_margin(8);
+    m_trend_headline.add_css_class("title-2");
+
+    m_trend_details.set_xalign(0.0f);
+    m_trend_details.set_wrap(true);
+    m_trend_details.set_margin_start(8);
+    m_trend_details.set_margin_end(8);
+    m_trend_details.set_margin_bottom(12);
+
+    m_trend_months.set_column_spacing(18);
+    m_trend_months.set_row_spacing(4);
+    m_trend_months.set_margin_start(8);
+    m_trend_months.set_margin_end(8);
+    m_trend_months.set_margin_bottom(12);
+
+    // Read-only: acting on a listing happens on the Cases page.
+    m_trend_list.set_selection_mode(Gtk::SelectionMode::NONE);
+
+    m_trend_body.append(m_trend_headline);
+    m_trend_body.append(m_trend_details);
+    m_trend_body.append(m_trend_months);
+    m_trend_body.append(m_trend_list);
+    m_trend_scroll.set_policy(Gtk::PolicyType::NEVER, Gtk::PolicyType::AUTOMATIC);
+    m_trend_scroll.set_child(m_trend_body);
+    m_trend_scroll.set_vexpand(true);
+    m_trend_page.append(m_trend_scroll);
+    m_stack.add(m_trend_page, "trend", "Trend");
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // The profile page -- the person
 //

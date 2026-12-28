@@ -72,6 +72,7 @@ private:
     void build_shell();                       // category: zone: window + sidebar + stack
     void build_pages();                       // category: zone: roster + cases pages
     void build_profile_page();                // category: zone: the person
+    void build_trend_page();                  // category: zone: exposure over time
     Glib::RefPtr<Gio::Menu> build_menu();     // category: zone: hamburger model
 
     // ── bindings ───────────────────────────────────────────────────────────
@@ -82,6 +83,7 @@ private:
     void on_case_committed(core::Case fresh);  // category: handler: commit + save + repaint
     void on_reload_roster();                  // category: handler: re-read the roster from disk
     void on_reload_cases();                   // category: handler: re-read the caseload from disk
+    void paint_trend();                       // category: handler: re-derive and repaint
     void on_reload_rules();                   // category: handler: re-read the page rules from disk, shipped + authored
     void on_reload_statutes();                // category: handler: re-read the law table from disk
     void on_reload_egress();                  // category: handler: re-read the tunnel policy
@@ -305,6 +307,15 @@ private:
     widgets::ScrolledWindow m_cases_scroll;
     widgets::ListBox        m_cases_list;
 
+    // Trend page: is the pile shrinking. Derived on every paint, never stored.
+    widgets::Box            m_trend_page;
+    widgets::ScrolledWindow m_trend_scroll;
+    widgets::Box            m_trend_body;
+    widgets::Reported       m_trend_headline;
+    widgets::Reported       m_trend_details;
+    widgets::Grid           m_trend_months;
+    widgets::ListBox        m_trend_list;
+
     // ── Profile page: the person ────────────────────────────────────────────
     // A caption, a scrolling multi-line box, one term per line. Grouped into a
     // struct rather than fifteen loose members, because five fields that
@@ -363,6 +374,9 @@ private:
     // Core state (model side of the one real seam).
     core::Roster    m_roster;
     core::Caseload  m_caseload;
+    // False when the last load failed to parse. The caseload is empty then too,
+    // and the trend page must not report that as nothing being listed.
+    bool            m_caseload_readable = true;
     // The MERGED table -- what shipped, overlaid with what the user taught.
     // Everything that reads a rule reads this one, so a taught rule is live
     // the moment it is saved and nothing downstream has to know there were two

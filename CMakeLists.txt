@@ -63,6 +63,10 @@ add_library(delr_core STATIC
     # quietly stops being larger than today -- which is exactly why an
     # event-shaped program never noticed it. Stores nothing, on purpose.
     src/core/Chase.cpp
+    # Whether it is working: sites listing you, new ones, and how long one takes
+    # to come down. Derived like Chase and stored nowhere, and every doubt in it
+    # counts as still listed.
+    src/core/Trend.cpp
     # The app's account of ITSELF, in one table. s20: five sessions of correct
     # explanatory paragraphs, each added to the top of a page, is how a window
     # stops having a shape -- the text was never wrong, it just had nowhere to
@@ -249,6 +253,7 @@ add_executable(delr
         # The core's checks ride in the app binary behind `--selftest` rather
         # than as a second executable. Compiled in, never run automatically.
         src/selftest.cpp
+        src/selftest_trend.cpp
     )
     target_include_directories(delr PRIVATE include ${GTKMM_INCLUDE_DIRS})
     target_link_libraries(delr      PRIVATE ${GTKMM_LIBRARIES} delr_core delr_net spdlog::spdlog)

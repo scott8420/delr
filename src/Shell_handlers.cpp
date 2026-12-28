@@ -11,6 +11,7 @@
 #include <pangomm/layout.h>
 #include "Paths.hpp"
 #include "core/Corrections.hpp"
+#include "core/Trend.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -75,6 +76,14 @@ Gtk::Label* row_label(const std::string& text) {
     row->set_max_width_chars(1);
     row->set_hexpand(true);
     return row;
+}
+
+// One cell of the trend page's month table.
+Gtk::Label* cell(const std::string& text, bool heading, bool number) {
+    auto* l = Gtk::make_managed<Gtk::Label>(text);
+    l->set_xalign(number ? 1.0f : 0.0f);
+    l->add_css_class(heading ? "dim-label" : "numeric");
+    return l;
 }
 
 }  // namespace
@@ -261,6 +270,8 @@ void Shell::on_reload_cases() {
     const std::string file = cases_file();
     std::string err;
     m_caseload = core::caseload_load(file, &err);
+    m_caseload_readable = err.empty();
+    paint_trend();
 
     auto lg = log::get(log::Area::Cases);
     if (lg) {
@@ -501,6 +512,71 @@ void Shell::paint_chase_line(const std::string& now) {
     }
 
     say(m_cases_chase, line);
+}
+
+// ── Exposure over time ───────────────────────────────────────────────────────
+// Painted when the page is shown and whenever the caseload is reloaded. Both,
+// because the answer is about a day and the window can stay open past one.
+void Shell::paint_trend() {
+    while (auto* w = m_trend_months.get_first_child()) m_trend_months.remove(*w);
+    while (auto* row = m_trend_list.get_row_at_index(0)) m_trend_list.remove(*row);
+    m_trend_details.set_visible(false);
+    m_trend_months.set_visible(false);
+    m_trend_list.set_visible(false);
+
+    // An unreadable caseload loads as an empty one, and "nothing lists you" is
+    // the worst sentence this page could print by mistake.
+    if (!m_caseload_readable) {
+        m_trend_headline.set_text("The caseload could not be read, so there is "
+                                  "nothing to measure. See the log.");
+        return;
+    }
+
+    std::string jerr;
+    int skipped = 0;
+    const core::Journal j = core::journal_load(journal_file(), &jerr, &skipped);
+    const core::Trend t = core::trend_for(m_caseload, j, today());
+
+    m_trend_headline.set_text(core::trend_headline(t));
+    if (auto lg = log::get(log::Area::Cases))
+        lg->debug("trend: listed={} sites={} down={} direction={}", t.listed,
+                  t.sites, t.down, core::direction_name(t.direction));
+
+    std::string text;
+    for (const auto& line : core::trend_details(t))
+        text += (text.empty() ? "" : "\n") + line;
+    if (t.spans.empty())
+        text = "Add a listing with + in the title bar, and delr will count it "
+               "here from that day on.";
+    if (!jerr.empty() || skipped > 0)
+        text += "\nPart of the history file could not be read, so removals and "
+                "dates may be missing from these figures.";
+    m_trend_details.set_text(text);
+    m_trend_details.set_visible(true);
+
+    if (!t.months.empty()) {
+        const char* heads[] = {"Month", "Sites", "Listings", "Found",
+                               "Came back", "Confirmed down"};
+        for (int i = 0; i < 6; ++i)
+            m_trend_months.attach(*cell(heads[i], true, i > 0), i, 0);
+        // Newest first: the row a person came to read is this month's.
+        int r = 1;
+        for (auto it = t.months.rbegin(); it != t.months.rend(); ++it, ++r) {
+            const int n[] = {it->sites, it->listed, it->found, it->returned, it->down};
+            m_trend_months.attach(
+                *cell(it->label + (it->partial ? " so far" : ""), false, false), 0, r);
+            for (int i = 0; i < 5; ++i)
+                m_trend_months.attach(*cell(std::to_string(n[i]), false, true), i + 1, r);
+        }
+        m_trend_months.set_visible(true);
+    }
+
+    for (const auto& s : t.spans) {
+        const auto* b = core::roster_find(m_roster, s.broker_id);
+        m_trend_list.append(*row_label((b ? b->name : s.broker_id) + ":  " +
+                                     core::span_text(s)));
+    }
+    m_trend_list.set_visible(!t.spans.empty());
 }
 
 // A row was picked, or unpicked. What hangs off it is whether the two buttons
@@ -1202,6 +1278,7 @@ void Shell::on_egress_saved(core::EgressPolicy p) {
 void Shell::on_page_changed() {
     const Glib::ustring page = m_stack.get_visible_child_name();
     if      (page == "cases")   m_panel.show_topic(core::Topic::Cases);
+    else if (page == "trend")   { paint_trend(); m_panel.show_topic(core::Topic::Trend); }
     else if (page == "profile") m_panel.show_topic(core::Topic::You);
     else                        m_panel.show_topic(core::Topic::Roster);
 

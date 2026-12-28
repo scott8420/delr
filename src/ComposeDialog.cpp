@@ -129,7 +129,7 @@ void ComposeDialog::open(Gtk::Window& parent, const core::Profile& p,
     // With a mailbox, the letter asks for replies there and not at the
     // address on the You page.
     m_route   = core::mail_route(mail, b);
-    m_profile = core::mail_profile(p, m_route);
+    m_profile = core::mail_profile(p, m_route, mail);
     m_before.set_text(before);
     m_before.set_visible(!before.empty());
     m_broker  = b;

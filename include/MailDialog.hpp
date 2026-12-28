@@ -43,9 +43,9 @@ private:
 
     widgets::Box      m_root, m_server_row, m_buttons;
     widgets::Label    m_prompt, m_address_label, m_server_label, m_port_label,
-                      m_password_label, m_keep;
+                      m_sign_in_label, m_password_label, m_keep;
     widgets::Reported m_notes, m_result;
-    widgets::Entry    m_address, m_server, m_port;
+    widgets::Entry    m_address, m_sign_in, m_server, m_port;
     PasswordEntry     m_password;
     widgets::Button   m_remove, m_test, m_close, m_save;
 

@@ -82,7 +82,7 @@ int follow_up(const core::Allowance& grant, const core::Caseload& cases,
         return stop(1, "the history cannot be written, nothing was sent");
 
     lock.release();
-    const net::MailResult r = net::send_mail(m, mail, keyring::lookup(mail.address),
+    const net::MailResult r = net::send_mail(m, mail, keyring::lookup(mail.login()),
                                              policy, monotonic_s());
     // Written whether or not the window has opened meanwhile. The history is
     // only ever added to, and how a message ended is the row not to lose.

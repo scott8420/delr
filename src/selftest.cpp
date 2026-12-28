@@ -5286,8 +5286,10 @@ int run() {
             b.server = "smtp.example.net/evil";
             check(!mail_settings_validate(b).empty(), "a server is a name and no more");
         }
-        check(mail_server_guess("Someone@GMAIL.com") == "smtp.gmail.com" &&
-                  mail_server_guess("a@example.net").empty(),
+        check(mail_server_guess("Someone@GMAIL.com").host == "smtp.gmail.com" &&
+                  mail_server_guess("a@icloud.com").host == "smtp.mail.me.com" &&
+                  mail_server_guess("a@icloud.com").port == 587 &&
+                  mail_server_guess("a@example.net").host.empty(),
               "a known provider's server is filled in, an unknown one is not guessed");
 
         Profile p;
@@ -5312,6 +5314,59 @@ int run() {
             std::filesystem::remove(f);
         }
 
+        {
+            // An alias, signed in to as the account behind it.
+            const std::string secret = "main.account@example.com";
+            MailSettings a = s;
+            check(a.login() == a.address, "with no sign-in name the address is used");
+            a.sign_in = secret;
+            check(mail_settings_validate(a).empty() && a.login() == secret,
+                  "an alias can be signed in to under another name");
+            MailSettings bad = a;
+            bad.sign_in = std::string("x\0y", 3);
+            check(!mail_settings_validate(bad).empty(),
+                  "a sign-in name that could carry a second field is refused");
+
+            const std::string f = tmp_path("delr_mail2.json");
+            std::filesystem::remove(f);
+            check(mail_settings_save(f, a) && mail_settings_load(f).sign_in == secret &&
+                      std::filesystem::status(f).permissions() ==
+                          (std::filesystem::perms::owner_read |
+                           std::filesystem::perms::owner_write),
+                  "the sign-in name is kept, in a file only its owner can read");
+            std::filesystem::remove(f);
+
+            // Even when the private address is the profile's own contact address.
+            Profile q = p;
+            q.contact_email = secret;
+            q.emails        = {secret};
+            Statute l;
+            l.id = "ca"; l.name = "Act"; l.jurisdiction = "US-CA"; l.respond_days = 45;
+            const Broker c  = mk("acme", Method::Email);
+            const Case   kc = mkcase("a", "acme");
+            const MailRoute route = mail_route(a, c);
+            ComposeOptions everything;
+            everything.include_emails = true;
+            const Request r = compose_request(mail_profile(q, route, a), c, kc, &l,
+                                              "2026-03-01", everything);
+            const OutMail fu = compose_follow_up(q, a, c, kc, l, "2026-03-01", "2026-04-15");
+            const OutMail t  = compose_test(a);
+            bool clean = r.body.find(secret) == std::string::npos &&
+                         r.subject.find(secret) == std::string::npos;
+            for (const OutMail& o : {fu, t})
+                for (const std::string& part :
+                     {o.route.from, o.route.to, o.from_name, o.subject, o.body,
+                      mail_wire(o, "D", "id").substr(0, 400)})
+                    if (part.find(secret) != std::string::npos ||
+                        part.find("example.com") != std::string::npos)
+                        clean = false;
+            check(route.from == s.address && clean,
+                  "no request, follow-up or test carries the sign-in name");
+            check(t.body.find(a.address) != std::string::npos &&
+                      t.body.find("full headers") != std::string::npos,
+                  "the test says which address a company sees, and what to look for");
+        }
+
         Broker b = mk("acme", Method::Email);
         check(mail_route(s, b).ok() && mail_route(s, b).to == b.opt_out_email,
               "a company that takes email has a route");
@@ -5329,7 +5384,7 @@ int run() {
 
         Case k = mkcase("a", "acme");
         {
-            const Request r = compose_request(mail_profile(p, mail_route(s, b)), b, k,
+            const Request r = compose_request(mail_profile(p, mail_route(s, b), s), b, k,
                                               &law, "2026-03-01");
             check(r.body.find(s.address) != std::string::npos &&
                       r.body.find("home@example.org") == std::string::npos,

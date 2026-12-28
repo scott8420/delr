@@ -17,11 +17,13 @@ MailDialog::MailDialog()
       m_address_label("mail.address.label"),
       m_server_label("mail.server.label"),
       m_port_label("mail.port.label"),
+      m_sign_in_label("mail.sign_in.label"),
       m_password_label("mail.password.label"),
       m_keep("mail.keep"),
       m_notes("mail.notes"),
       m_result("mail.result"),
       m_address("mail.address"),
+      m_sign_in("mail.sign_in"),
       m_server("mail.server"),
       m_port("mail.port"),
       m_password("mail.password"),
@@ -44,25 +46,30 @@ void MailDialog::build() {
     m_root.set_margin(16);
 
     for (auto* l : {&m_prompt, &m_address_label, &m_server_label, &m_port_label,
-                    &m_password_label, &m_keep}) {
+                    &m_sign_in_label, &m_password_label, &m_keep}) {
         l->set_wrap(true);
         l->set_xalign(0.0f);
     }
     m_prompt.set_text(
-        "Use a mailbox made only for this, such as a free Gmail address. Every "
-        "company delr writes to will see it, and their replies arrive there.");
+        "Use an address made only for this, such as a free mailbox or an iCloud "
+        "alias. Every company delr writes to will see it, and their replies "
+        "arrive there.");
     m_address_label.set_text("Address");
     m_server_label.set_text("Outgoing server");
     m_port_label.set_text("Port");
+    m_sign_in_label.set_text("Sign-in, only if the address above is an alias");
+    m_sign_in.set_placeholder_text("The main address of the account. Companies are not told it");
     m_password_label.set_text("App password");
     m_keep.add_css_class("dim-label");
     m_keep.set_text(
         "An app password is a separate password your provider makes for one "
-        "program. For Gmail, turn on 2-Step Verification, then create one at "
+        "program. For iCloud, create one at account.apple.com under Sign-In and "
+        "Security. For Gmail, turn on 2-Step Verification, then use "
         "myaccount.google.com/apppasswords. It is kept in your desktop's "
         "keyring, never in delr's files.");
 
     m_address.set_input_purpose(Gtk::InputPurpose::EMAIL);
+    m_sign_in.set_input_purpose(Gtk::InputPurpose::EMAIL);
     m_server.set_hexpand(true);
     m_port.set_max_width_chars(5);
     m_port.set_width_chars(5);
@@ -84,6 +91,8 @@ void MailDialog::build() {
     m_root.append(m_address);
     m_root.append(m_server_label);
     m_root.append(m_server_row);
+    m_root.append(m_sign_in_label);
+    m_root.append(m_sign_in);
     m_root.append(m_password_label);
     m_root.append(m_password);
     m_root.append(m_keep);
@@ -102,10 +111,11 @@ void MailDialog::bind() {
         m_test_sig.emit();
     });
     m_remove.signal_clicked().connect([this] {
-        const bool gone = keyring::forget(m_now.address);
+        const bool gone = keyring::forget(m_now.login());
         m_removed.emit();
         m_now = core::MailSettings{};
         m_address.set_text("");
+        m_sign_in.set_text("");
         m_server.set_text("");
         m_password.set_text("");
         refresh();
@@ -114,16 +124,21 @@ void MailDialog::bind() {
                            "the password. Look for “delr mailbox” there.");
     });
     m_address.signal_changed().connect([this] {
-        const std::string g = core::mail_server_guess(m_address.get_text());
-        if (!g.empty()) m_server.set_text(g);
+        const core::MailServer g = core::mail_server_guess(m_address.get_text());
+        if (!g.host.empty()) {
+            m_server.set_text(g.host);
+            m_port.set_text(std::to_string(g.port));
+        }
         refresh();
     });
+    m_sign_in.signal_changed().connect(sigc::mem_fun(*this, &MailDialog::refresh));
     m_server.signal_changed().connect(sigc::mem_fun(*this, &MailDialog::refresh));
     m_port.signal_changed().connect(sigc::mem_fun(*this, &MailDialog::refresh));
     m_password.property_text().signal_changed().connect(
         sigc::mem_fun(*this, &MailDialog::refresh));
     signal_hide().connect([this] {
         m_password.set_text("");
+        m_sign_in.set_text("");
         m_profile = core::Profile{};
         m_result.set_text("");
     });
@@ -142,6 +157,7 @@ void MailDialog::open(Gtk::Window& parent, const core::MailSettings& now,
     m_now     = now;
     m_profile = profile;
     m_address.set_text(now.address);
+    m_sign_in.set_text(now.sign_in);
     m_server.set_text(now.server);
     m_port.set_text(std::to_string(now.port));
     m_password.set_text("");
@@ -158,6 +174,7 @@ void MailDialog::open(Gtk::Window& parent, const core::MailSettings& now,
 core::MailSettings MailDialog::read() const {
     core::MailSettings s;
     s.address = m_address.get_text();
+    s.sign_in = m_sign_in.get_text();
     s.server  = m_server.get_text();
     s.port    = std::atoi(m_port.get_text().c_str());
     return s;
@@ -167,11 +184,13 @@ void MailDialog::refresh() {
     const core::MailSettings s = read();
     const bool saved = core::mail_settings_validate(m_now).empty();
     const bool same  = saved && s.address == m_now.address &&
+                       s.sign_in == m_now.sign_in &&
                        s.server == m_now.server && s.port == m_now.port;
+    const bool stored = saved && s.login() == m_now.login();
     const bool typed = !m_password.get_text().empty();
 
     m_password.property_placeholder_text() =
-        saved && s.address == m_now.address ? "Stored. Type to replace it" : "";
+        stored ? "Stored. Type to replace it" : "";
 
     std::string notes;
     if (!s.address.empty())
@@ -180,10 +199,10 @@ void MailDialog::refresh() {
     m_notes.set_text(notes);
     m_notes.set_visible(!notes.empty());
 
-    // A new address needs its own password; the stored one is another mailbox's.
+    // A new sign-in needs its own password; the stored one is another account's.
     m_save.set_sensitive(keyring::available() &&
                          core::mail_settings_validate(s).empty() &&
-                         (typed || (saved && s.address == m_now.address && !same)));
+                         (typed || (stored && !same)));
     m_test.set_sensitive(same && !typed);
     m_remove.set_sensitive(saved);
 }
@@ -195,14 +214,14 @@ void MailDialog::on_save() {
         // Google shows it in four groups; the spaces are for reading only.
         if (s.server == "smtp.gmail.com")
             pw.erase(std::remove(pw.begin(), pw.end(), ' '), pw.end());
-        if (!keyring::store(s.address, pw)) {
+        if (!keyring::store(s.login(), pw)) {
             show_result("The keyring would not take the password, so nothing was "
                         "saved. It may be locked.");
             return;
         }
     }
-    if (!m_now.address.empty() && m_now.address != s.address)
-        keyring::forget(m_now.address);
+    if (!m_now.address.empty() && m_now.login() != s.login())
+        keyring::forget(m_now.login());
     m_password.set_text("");
     m_now = s;
     m_saved.emit(s);

@@ -112,11 +112,14 @@ std::string display_name(const std::string& name) {
 
 }  // namespace
 
-std::string mail_server_guess(const std::string& address) {
+MailServer mail_server_guess(const std::string& address) {
     const std::string d = domain_of(address);
-    if (d == "gmail.com" || d == "googlemail.com") return "smtp.gmail.com";
-    if (d == "fastmail.com" || d == "fastmail.fm") return "smtp.fastmail.com";
-    if (d == "yahoo.com")                          return "smtp.mail.yahoo.com";
+    if (d == "gmail.com" || d == "googlemail.com") return {"smtp.gmail.com", 465};
+    if (d == "fastmail.com" || d == "fastmail.fm") return {"smtp.fastmail.com", 465};
+    if (d == "yahoo.com")                          return {"smtp.mail.yahoo.com", 465};
+    // support.apple.com/en-us/102525: 587 only.
+    if (d == "icloud.com" || d == "me.com" || d == "mac.com")
+        return {"smtp.mail.me.com", 587};
     return {};
 }
 
@@ -124,6 +127,11 @@ std::vector<std::string> mail_settings_validate(const MailSettings& s) {
     std::vector<std::string> out;
     if (!address_ok(s.address)) out.push_back("The mailbox address is not an email address.");
     if (!host_ok(s.server))     out.push_back("The outgoing mail server is not a server name.");
+    // Some providers sign in with a name that is not an address. It is sent as
+    // one field of a longer value, so no spaces or control characters.
+    if (std::any_of(s.sign_in.begin(), s.sign_in.end(),
+                    [](unsigned char c) { return c <= 0x20 || c >= 0x7f; }))
+        out.push_back("The sign-in name has a space or an unusual character in it.");
     // The two submission ports. Both are encrypted from here; 25 is for servers
     // talking to each other and is not offered.
     if (s.port != 465 && s.port != 587)
@@ -159,6 +167,7 @@ MailSettings mail_settings_load(const std::string& file, std::string* error) {
         s.address = o.value("address", "");
         s.server  = o.value("server", "");
         s.port    = o.value("port", 465);
+        s.sign_in = o.value("sign_in", "");
         return s;
     } catch (const std::exception& e) {
         if (error) *error = e.what();
@@ -171,6 +180,7 @@ bool mail_settings_save(const std::string& file, const MailSettings& s) {
     o["address"] = s.address;
     o["server"]  = s.server;
     o["port"]    = s.port;
+    if (!s.sign_in.empty()) o["sign_in"] = s.sign_in;
     json j;
     j["version"] = 1;
     j["mail"]    = std::move(o);
@@ -202,10 +212,31 @@ MailRoute mail_route(const MailSettings& s, const Broker& b) {
     return r;
 }
 
-Profile mail_profile(const Profile& p, const MailRoute& route) {
+Profile mail_profile(const Profile& p, const MailRoute& route, const MailSettings& s) {
     Profile out = p;
-    if (route.ok()) out.contact_email = route.from;
+    if (!route.ok()) return out;
+    out.contact_email = route.from;
+    const std::string hidden = lower(s.sign_in);
+    if (!hidden.empty() && hidden != lower(route.from))
+        out.emails.erase(std::remove_if(out.emails.begin(), out.emails.end(),
+                                        [&](const std::string& e) { return lower(e) == hidden; }),
+                         out.emails.end());
     return out;
+}
+
+OutMail compose_test(const MailSettings& s) {
+    OutMail m;
+    if (mail_settings_validate(s).empty()) m.route.from = m.route.to = s.address;
+    m.subject = "delr test";
+    m.body    = "delr can send from this mailbox.\n\n"
+                "delr sent this as " + s.address + ". Check that the sender above "
+                "shows that address: it is what companies will see.\n";
+    // Said without giving the sign-in name, which has no business in a message.
+    if (!s.sign_in.empty() && s.sign_in != s.address)
+        m.body += "\nYour provider adds lines of its own on the way. Open this "
+                  "message's full headers and search them for the address you sign "
+                  "in with. If it is there, companies would see it too.\n";
+    return m;
 }
 
 OutMail compose_follow_up(const Profile& p, const MailSettings& s, const Broker& b,

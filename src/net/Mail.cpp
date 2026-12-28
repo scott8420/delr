@@ -49,10 +49,11 @@ const char* mail_error_text(MailError e) {
                    "encryption, so nothing was sent.";
         case MailError::Login:
             return "Your mail provider turned the password down, so nothing was "
-                   "sent. Most need an app password, not your normal one.";
+                   "sent. Most need an app password, not your normal one. An alias "
+                   "also needs the main address it belongs to, under “Sign-in”.";
         case MailError::Rejected:
             return "Your mail provider would not take the message, so it was not "
-                   "sent.";
+                   "sent. It may not allow this sender address.";
         case MailError::Lost:
             return "The connection dropped after the message was handed over. It "
                    "may have gone. Look in the mailbox's Sent folder.";
@@ -161,7 +162,7 @@ MailResult send_mail(const core::OutMail& m, const core::MailSettings& s,
     }
     if (!binding.dns_servers.empty())
         curl_easy_setopt(h, CURLOPT_DNS_SERVERS, binding.dns_servers.c_str());
-    curl_easy_setopt(h, CURLOPT_USERNAME, s.address.c_str());
+    curl_easy_setopt(h, CURLOPT_USERNAME, s.login().c_str());
     curl_easy_setopt(h, CURLOPT_PASSWORD, password.c_str());
     curl_easy_setopt(h, CURLOPT_MAIL_FROM, from.c_str());
     curl_easy_setopt(h, CURLOPT_MAIL_RCPT, to);

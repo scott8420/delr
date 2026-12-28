@@ -43,10 +43,21 @@ struct MailSettings {
     std::string address;   // the mailbox, and what a company replies to
     std::string server;    // smtp.example.com
     int         port = 465;
+    // What the provider wants at sign-in, where that is not `address`: an alias
+    // is signed in to as the account behind it. Private. It goes to the mail
+    // server as the user name and into no message, log or history row.
+    std::string sign_in;
+
+    const std::string& login() const { return sign_in.empty() ? address : sign_in; }
 };
 
-// The server for an address where it is well known, else empty.
-std::string mail_server_guess(const std::string& address);
+// The server and port for an address where they are well known. An empty server
+// means not known.
+struct MailServer {
+    std::string host;
+    int         port = 465;
+};
+MailServer mail_server_guess(const std::string& address);
 
 // Empty when usable. Nothing in the text quotes the address.
 std::vector<std::string> mail_settings_validate(const MailSettings& s);
@@ -68,8 +79,9 @@ struct MailRoute {
 MailRoute mail_route(const MailSettings& s, const Broker& b);
 
 // A profile whose reply address is the one this company will see, for composing
-// a request delr is going to send.
-Profile mail_profile(const Profile& p, const MailRoute& route);
+// a request delr is going to send. The private sign-in address is taken out of
+// it, so "Other addresses" cannot put it in the text.
+Profile mail_profile(const Profile& p, const MailRoute& route, const MailSettings& s);
 
 struct OutMail {
     MailRoute   route;
@@ -83,6 +95,10 @@ struct OutMail {
 OutMail compose_follow_up(const Profile& p, const MailSettings& s, const Broker& b,
                           const Case& k, const Statute& law,
                           const std::string& filed_on, const std::string& due_on);
+
+// The message "Send myself a test" sends: to the mailbox, from the mailbox, by
+// the same route a company's would take.
+OutMail compose_test(const MailSettings& s);
 
 // The bytes on the wire. `date` is an RFC 5322 date and `id` the left half of a
 // Message-ID; the core has no clock and no dice. Line breaks in a header value

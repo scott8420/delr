@@ -358,7 +358,7 @@ void Shell::start_mail(const core::Case* k, core::MailKind kind, core::OutMail m
     m_mail_worker = std::thread([this] {
         // Here and not on the main thread: the keyring may stop to ask for its
         // own password.
-        const std::string pw = keyring::lookup(m_mail_with.address);
+        const std::string pw = keyring::lookup(m_mail_with.login());
         m_mail_result = net::send_mail(m_mail_out, m_mail_with, pw, m_mail_policy,
                                        now_monotonic_s());
         m_mail_done.emit();
@@ -386,7 +386,9 @@ void Shell::on_mail_done() {
     if (m_mail_kind == core::MailKind::None) {
         m_mail_dialog.show_result(
             m_mail_result.error == net::MailError::None
-                ? "Sent. Check that it arrived in the mailbox." : said);
+                ? "Sent as " + m_mail_with.address + ". Open it to check that "
+                  "companies would see that address and no other."
+                : said);
         return;
     }
 

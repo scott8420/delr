@@ -4,6 +4,9 @@
 // The mailbox password, kept in the desktop's own keyring (GNOME Keyring,
 // KWallet, KeePassXC) and nowhere else.
 //
+// Filed under the name the mailbox is signed in with, since that is whose
+// password it is.
+//
 // These calls can wait on the keyring asking to be unlocked, so look a password
 // up on a worker thread and not the one that draws the window.
 //

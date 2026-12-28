@@ -1414,11 +1414,7 @@ void Shell::on_mail_saved(core::MailSettings s) {
 }
 
 void Shell::on_mail_test() {
-    core::OutMail m;
-    m.route.from = m.route.to = m_mail.address;
-    m.subject    = "delr test";
-    m.body       = "delr can send from this mailbox.\n";
-    start_mail(nullptr, core::MailKind::None, m, false);
+    start_mail(nullptr, core::MailKind::None, core::compose_test(m_mail), false);
 }
 
 void Shell::on_send_request(std::string case_id, core::OutMail m) {

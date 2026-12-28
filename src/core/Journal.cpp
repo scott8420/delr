@@ -402,6 +402,7 @@ Entry decode(const json& o) {
     e.to         = status_from(o.value("to", "unknown"));
     e.provenance = provenance_from(o.value("provenance", "none"));
     e.other_id   = o.value("other_id", "");
+    e.unattended = o.value("unattended", false);
     e.channel    = method_from(o.value("channel", "unknown"));
     e.answer     = answer_from(o.value("answer", "none"));
     e.refusal    = refusal_from(o.value("refusal", "none"));
@@ -436,6 +437,7 @@ nlohmann::ordered_json encode(const Entry& e) {
     o["channel"]    = method_name(e.channel);
     o["answer"]     = answer_name(e.answer);
     o["refusal"]    = refusal_name(e.refusal);
+    if (e.unattended) o["unattended"] = true;
     return o;
 }
 

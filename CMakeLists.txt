@@ -91,6 +91,12 @@ add_library(delr_core STATIC
     # AWAY from the user, which is why every optional disclosure in it is off
     # by default -- and why nothing here or above it opens a socket.
     src/core/Compose.cpp
+    # How much of the above delr may start without being asked, and until when.
+    # Every doubtful reading of a grant is a no.
+    src/core/Allowance.cpp
+    # What a finished check does to the caseload and the history. One copy, for
+    # the window and for --run-due.
+    src/core/Landing.cpp
     # The pure half of the observer: everything between the bytes a syscall
     # hands back and the observation Egress judges. The syscalls themselves
     # land above this library; what their output MEANS is decided here, where
@@ -153,6 +159,8 @@ add_library(delr_net STATIC
     # two round trips -- everything those bytes MEAN was settled in core/Probe
     # before this file existed.
     src/net/Observer.cpp
+    # One check end to end: preflight, fetch, read, drop the page.
+    src/net/Check.cpp
 )
 target_link_libraries(delr_net PUBLIC delr_core)
 if(CURL_FOUND)
@@ -229,6 +237,9 @@ add_executable(delr
         # "prove who you are") are exactly the two whose consequences are not
         # guessable from the label.
         src/ReplyDialog.cpp
+        # What delr may do on its own, and for how long. Arranges the choices;
+        # core/Allowance decides what they mean.
+        src/AllowanceDialog.cpp
         # A listing page copied out of a browser, judged by core/PageRules. The
         # check for sites that refuse delr's own fetch.
         src/PasteDialog.cpp
@@ -250,6 +261,10 @@ add_executable(delr
         # One real preflight from the command line, because the settings
         # surface that would otherwise run it is s7. Prints no addresses.
         src/netcheck.cpp
+        # One due recheck with no window, for a timer, and the lock that keeps
+        # it and the window from overwriting each other.
+        src/rundue.cpp
+        src/StateLock.cpp
         # The roster from the state's CSV, on demand. I/O only -- every
         # judgement is in core/RosterImport where the checks can reach it.
         src/importer.cpp

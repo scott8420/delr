@@ -4,6 +4,10 @@
 #include "Shell.hpp"
 #include "AboutWindow.hpp"
 #include "Log.hpp"
+#include "Paths.hpp"
+
+#include <chrono>
+#include <thread>
 
 namespace delr {
 
@@ -24,6 +28,7 @@ Shell::Shell()
       m_roster_list("shell.roster.list"),
       m_cases_page("shell.cases", Gtk::Orientation::VERTICAL),
       m_egress_status("shell.cases.egress"),
+      m_allowance_status("shell.cases.allowance"),
       m_cases_status("shell.cases.status"),
       m_cases_exposure("shell.cases.exposure"),
       m_cases_maintenance("shell.cases.maintenance"),
@@ -65,7 +70,8 @@ Shell::Shell()
       m_profile_residency("shell.profile.residency"),
       m_profile_actions("shell.profile.actions", Gtk::Orientation::HORIZONTAL, 8),
       m_profile_save("shell.profile.save"),
-      m_profile_status("shell.profile.status") {
+      m_profile_status("shell.profile.status"),
+      m_state_lock(paths::lock_file()) {
     set_name("shell");
 }
 
@@ -75,6 +81,7 @@ Shell::Shell()
 Shell::~Shell() {
     m_add_dialog.set_visible(false);
     m_egress_dialog.set_visible(false);
+    m_allowance_dialog.set_visible(false);
     // And this one, before anything it holds goes away: hiding is what clears
     // the two broker pages it may still be carrying.
     m_teach_dialog.set_visible(false);
@@ -90,6 +97,14 @@ Shell::~Shell() {
 // -> bind. Nothing here does real work; each step delegates to its category.
 void Shell::build_ui() {
     if (auto lg = log::get(log::Area::Shell)) lg->info("building ui");
+    // Before the first read. `--run-due` holds this only while it reads or saves,
+    // so a short wait outlasts it. Failing is not fatal: a window that will not
+    // open is worse than the overlap.
+    for (int i = 0; i < 20 && !m_state_lock.try_acquire(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (!m_state_lock.held())
+        if (auto lg = log::get(log::Area::App))
+            lg->warn("another delr is using the state files");
     build_shell();
     build_pages();
     build_trend_page();
@@ -104,6 +119,7 @@ void Shell::build_ui() {
     // prove it with.
     on_reload_profile();
     on_reload_egress();   // last: it decides whether the check button is live
+    on_reload_allowance();
 }
 
 }  // namespace delr

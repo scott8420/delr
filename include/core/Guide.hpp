@@ -83,6 +83,7 @@ enum class Topic {
     Paste,       // judge a page the user copied
     Reply,       // record what came back
     SaveProfile, // write the profile to disk
+    Allowance,   // what delr may start without being asked
 
     // ── the whole shape ─────────────────────────────────────────────────────
     // The chart's own leaf. Reached from the panel's button rather than from a

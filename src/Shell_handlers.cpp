@@ -322,6 +322,7 @@ void Shell::on_reload_cases() {
     refresh_teach_button();
     refresh_paste_button();
     refresh_reply_button();
+    paint_allowance_line();   // it counts due listings
 
     if (!err.empty()) {
         m_cases_status.set_text("Caseload failed to parse: " + err);
@@ -1322,6 +1323,7 @@ void Shell::on_reload_egress() {
         for (const auto& p : problems) lg->warn("{}", p);
 
     refresh_check_button();
+    paint_allowance_line();   // it says when the tunnel is what is missing
 
     if (!err.empty()) {
         m_egress_status.set_text("Tunnel settings failed to parse — see the log.");
@@ -1367,6 +1369,62 @@ void Shell::on_egress_saved(core::EgressPolicy p) {
     // write round-tripped, so the trace and the window agree by construction
     // rather than by assumption.
     on_reload_egress();
+}
+
+// ── What delr may do on its own ──────────────────────────────────────────────
+
+void Shell::on_allowance_settings() {
+    m_allowance_dialog.open(*this, m_allowance, Glib::DateTime::create_now_utc().to_unix());
+}
+
+void Shell::on_allowance_saved(core::Allowance a) {
+    const std::string file = paths::allowance_file();
+    std::error_code ec;
+    std::filesystem::create_directories(Glib::path_get_dirname(file), ec);
+
+    auto lg = log::get(log::Area::App);
+    if (!core::allowance_save(file, a)) {
+        if (lg) lg->error("allowance save failed");
+        // Off for this run, whatever was asked for. If it was a grant, it is
+        // not on record; if it was a withdrawal, it has to hold regardless.
+        m_allowance = core::Allowance{};
+        m_allowance_status.set_text(
+            "That could not be saved, so delr does nothing on its own for now. "
+            "What it was allowed before may return when delr restarts. See the log.");
+        return;
+    }
+    if (lg) lg->info("allowance saved: reach={} standing={}",
+                     core::reach_name(a.reach), a.standing);
+    on_reload_allowance();
+}
+
+void Shell::on_reload_allowance() {
+    std::string err;
+    m_allowance = core::allowance_load(paths::allowance_file(), &err);
+    if (auto lg = log::get(log::Area::App)) {
+        if (!err.empty()) lg->error("allowance parse failed, nothing allowed: {}", err);
+        else              lg->info("allowance loaded: reach={}",
+                                   core::reach_name(m_allowance.reach));
+    }
+    paint_allowance_line();
+}
+
+void Shell::paint_allowance_line() {
+    const std::int64_t now_s = Glib::DateTime::create_now_utc().to_unix();
+    std::string line = allowance_text(m_allowance, now_s);
+    if (core::allowance_in_force(m_allowance, now_s)) {
+        if (!m_egress_ok)
+            line += "  Nothing will run until the tunnel is set up.";
+        const int yours = core::allowance_left_for_you(
+            m_caseload, m_rules, !core::profile_is_empty(m_profile), today());
+        if (yours > 0)
+            line += "  " + std::to_string(yours) +
+                    " due listing(s) are left for you, because delr cannot read "
+                    "those pages yet.";
+    }
+    // Only on a change: this runs on a timer, and setting the text again would
+    // drop a selection somebody is halfway through copying.
+    if (m_allowance_status.get_text().raw() != line) m_allowance_status.set_text(line);
 }
 
 // The panel follows the page. The mapping is a switch on the stack's own page

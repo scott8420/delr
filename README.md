@@ -72,6 +72,14 @@ a decade of accretion, and the address from three moves ago is often the one tha
 finds you. delr asks for a birth *year* and not a date of birth, because a year
 disambiguates you from the other person with your name and that is the whole job.
 
+**delr can act on its own, if you say so.** By default it starts nothing by
+itself. "What delr may do" in the menu lets it recheck your listings as they
+come due, for a day, a week, 30 days, or until you turn it off; when the time
+runs out it goes back to waiting for you. It works while delr is open, or on a
+timer with `--run-due` (below), uses the
+same tunnel gate as the button, skips pages it has no rule to read, and marks
+each check it started in the history. It sends no email.
+
 **Some sites refuse every program.** For those, open the listing in your own
 browser, copy the page, and use "Check a pasted page". delr reads it with the
 same rule it would use on a page it fetched, but it cannot see where the page
@@ -89,6 +97,7 @@ is marked `page-pasted`, never `self-verified`.
 ./build/delr --selftest    # the core's checks, on demand
 ./build/delr --netcheck                                # preflight the saved policy
 ./build/delr --netcheck wg0 socks5h://127.0.0.1:1080   # or an ad-hoc one
+./build/delr --run-due     # recheck one due listing, if you have allowed it
 ./build/delr --import-registry data/registry/cppa_registry2026.csv   # rebuild the roster
 ```
 
@@ -97,6 +106,32 @@ arguments, or a named interface when given one -- and reports what it found
 **without printing a single address** -- not the exit, not the tunnel's
 own, not the resolver. It is the thing to paste into a bug report when a check
 will not run.
+
+`--run-due` rechecks one due listing with no window and exits. It does nothing
+unless you have allowed rechecks in the app, and nothing while the app is open.
+To have it run on a timer, from the folder you cloned delr into:
+
+```
+mkdir -p ~/.config/systemd/user
+cat > ~/.config/systemd/user/delr-due.service <<EOF
+[Service]
+Type=oneshot
+WorkingDirectory=$PWD
+ExecStart=$PWD/build/delr --run-due
+EOF
+cat > ~/.config/systemd/user/delr-due.timer <<EOF
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=15min
+[Install]
+WantedBy=timers.target
+EOF
+systemctl --user daemon-reload
+systemctl --user enable --now delr-due.timer
+```
+
+It runs while you are logged in. `systemctl --user disable --now delr-due.timer`
+stops it, and so does turning the permission off in the app.
 
 `--import-registry` rebuilds `data/brokers.json` from California's data broker
 registry export. **You do not have to trust the roster shipped here** -- download
@@ -145,7 +180,9 @@ Stub. What exists and is exercised:
 | The check, wired to a button: preflight, fetch, read the page, record it | `src/Shell_work.cpp` | compiles; **unverified visually** |
 | The maintenance queue -- listings fetched and not readable | `src/Shell_handlers.cpp` | compiles; **unverified visually** |
 | Follows the desktop light/dark preference | `include/Appearance.hpp`, `src/Appearance.cpp` | working |
-| Core checks (`delr --selftest`) | `src/selftest.cpp` | 1212 pass / 0 fail, run on demand |
+| Core checks (`delr --selftest`) | `src/selftest.cpp` | 1245 pass / 0 fail, run on demand |
+| What delr may do on its own, with an end date | `include/core/Allowance.hpp`, `src/core/Allowance.cpp` | exercised |
+| One due recheck with no window (`delr --run-due`) | `src/rundue.cpp`, `src/core/Landing.cpp` | exercised, against a local stand-in for a broker |
 | One real preflight, printing no addresses (`delr --netcheck [wg0]`) | `src/netcheck.cpp` | works, against the saved policy or an ad-hoc one |
 | Tunnel settings: interface, lookups, proxy, trusted exits, baseline, preflight | `include/EgressDialog.hpp`, `src/EgressDialog.cpp` | compiles; **unverified visually** |
 | App shell, sidebar + stack, roster page | `src/Shell*.cpp` | compiles; **unverified visually** |

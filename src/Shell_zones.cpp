@@ -166,6 +166,8 @@ void Shell::build_pages() {
     m_egress_status.set_margin_start(8);
     m_egress_status.set_margin_end(8);
     m_egress_status.set_margin_top(8);
+    m_allowance_status.set_margin_start(8);
+    m_allowance_status.set_margin_end(8);
     m_cases_status.set_xalign(0.0f);
     m_cases_status.set_margin(8);
     m_cases_exposure.set_xalign(0.0f);
@@ -194,7 +196,9 @@ void Shell::build_pages() {
     m_check_button.set_action_name("win.check-now");
     m_check_state.set_xalign(0.0f);
     m_check_state.set_wrap(true);
-    m_check_state.set_hexpand(true);
+    m_check_state.set_margin_start(8);
+    m_check_state.set_margin_end(8);
+    m_check_state.set_margin_bottom(8);
     m_check_row.set_margin_start(8);
     m_check_row.set_margin_end(8);
     m_check_row.set_margin_bottom(8);
@@ -233,6 +237,7 @@ void Shell::build_pages() {
     // exactly what the leaf answers. `Reported` labels are selectable and so
     // take focus, which means the keyboard path works here too.
     m_panel.attach(m_egress_status,  core::Topic::Tunnel);
+    m_panel.attach(m_allowance_status, core::Topic::Allowance);
 
     m_panel.attach(m_check_button,   core::Topic::Check);
     m_panel.attach(m_compose_button, core::Topic::Compose);
@@ -246,7 +251,6 @@ void Shell::build_pages() {
     m_check_row.append(m_teach_button);
     m_check_row.append(m_paste_button);
     m_check_row.append(m_reply_button);
-    m_check_row.append(m_check_state);
 
     // Selection exists so the button has something to act on. SINGLE rather
     // than the default: a check is a request that leaves this machine, and
@@ -256,11 +260,16 @@ void Shell::build_pages() {
     m_cases_scroll.set_child(m_cases_list);
     m_cases_scroll.set_vexpand(true);
     m_cases_page.append(m_egress_status);
+    m_cases_page.append(m_allowance_status);
     m_cases_page.append(m_cases_status);
     m_cases_page.append(m_cases_exposure);
     m_cases_page.append(m_cases_maintenance);
     m_cases_page.append(m_cases_chase);
     m_cases_page.append(m_check_row);
+    // Under the buttons and not beside them: with four buttons on the row there
+    // was one word's width left, and a full sentence stretched the row to a
+    // third of the window.
+    m_cases_page.append(m_check_state);
     m_cases_page.append(m_cases_scroll);
     m_stack.add(m_cases_page, "cases", "Cases");
 }
@@ -511,6 +520,7 @@ Glib::RefPtr<Gio::Menu> Shell::build_menu() {
     auto config = Gio::Menu::create();
     config->append("Save profile",          "win.save-profile");
     config->append("Tunnel and privacy...", "win.egress");
+    config->append("What delr may do...",   "win.allowance");
     menu->append_section({}, config);
 
     // Reloads read the tables back off disk. They are here because the

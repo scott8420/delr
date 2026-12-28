@@ -57,8 +57,10 @@
 #include "Shell.hpp"
 #include "Log.hpp"
 
-#include "net/Observer.hpp"
+#include "core/Landing.hpp"
+#include "net/Check.hpp"
 
+#include <glibmm/datetime.h>
 #include <glibmm/miscutils.h>
 #include <gtkmm/listboxrow.h>
 
@@ -171,8 +173,38 @@ void Shell::decline_check(const core::Case& k, core::Reason r) {
             "  (The history could not be written -- see the log.)"));
 }
 
-void Shell::start_check(const core::Case& k) {
+// ── The timer's turn ─────────────────────────────────────────────────────────
+// One listing per tick, through the same `start_check` the button uses, so the
+// tunnel gate and the recording are the same code and not a second copy.
+bool Shell::on_unattended_tick() {
+    // First, and even when nothing will run: this is what makes the line change
+    // when a grant runs out with the window open.
+    paint_allowance_line();
+    if (checking() || !m_egress_ok) return true;
+    if (now_monotonic_s() < m_unattended_not_before) return true;
+
+    const std::string day = today();
+    if (day != m_unattended_day) {
+        m_unattended_day = day;
+        m_unattended_tried.clear();
+    }
+
+    const std::int64_t now_s = Glib::DateTime::create_now_utc().to_unix();
+    const core::Case* k = core::allowance_next_recheck(
+        m_allowance, m_caseload, m_rules, !core::profile_is_empty(m_profile),
+        m_unattended_tried, day, now_s);
+    if (!k) return true;
+
+    m_unattended_tried.insert(k->id);
+    if (auto lg = log::get(log::Area::Cases))
+        lg->info("check: case:{} unattended", k->id);
+    start_check(*k, true);
+    return true;
+}
+
+void Shell::start_check(const core::Case& k, bool unattended) {
     if (checking()) return;
+    m_job_unattended = unattended;
     if (m_check_worker.joinable()) m_check_worker.join();   // the previous, finished
 
     m_job_case_id = k.id;
@@ -207,7 +239,6 @@ void Shell::start_check(const core::Case& k) {
         return;
     }
 
-    m_job_obs     = core::EgressObservation{};
     m_job_verdict = core::Verdict::Unconfigured;
     m_job_error   = net::FetchError::NotBuilt;
     m_job_ours    = true;                        // pessimistic until judged
@@ -217,32 +248,21 @@ void Shell::start_check(const core::Case& k) {
     m_checking = true;
     refresh_check_button();      // insensitive HERE, on the main thread
     m_check_state.set_text(
-        "Checking… preflighting the tunnel first, then fetching the page.");
+        std::string(unattended ? "Rechecking a due listing… " : "Checking… ") +
+        "preflighting the tunnel first, then fetching the page.");
 
     m_check_worker = std::thread([this] {
         const std::int64_t now = now_monotonic_s();
 
-        m_job_obs     = net::preflight(m_job_policy, net::observer_config(m_job_policy), now);
-        m_job_verdict = core::egress_check(m_job_policy, m_job_obs, now);
-
-        net::FetchRequest req;
-        req.url = m_job_url;
-
-        const net::FetchResult r = net::fetch(req, m_job_policy, m_job_obs, now);
-        m_job_error = r.error;
-        m_job_ms    = r.elapsed_ms;
-
-        // A refusal carries the verdict that caused it, which may be sharper
-        // than the one the preflight produced a moment earlier -- the tunnel
-        // can drop between the two. The refusal's own reason wins.
-        if (r.error == net::FetchError::Refused) m_job_verdict = r.verdict;
-
-        m_job_ours = !net::fetch_ok(r) && net::fetch_error_is_ours(r.error);
-
-        // Judged here, on the worker, so `r.body` never leaves this frame.
-        if (!m_job_ours)
-            m_job_page = core::page_check(m_job_has_rule ? &m_job_rule : nullptr,
-                                          r.status, r.body, m_job_needles);
+        // The page is read and dropped in there; only a verdict comes back.
+        const net::CheckResult r = net::run_check(
+            m_job_url, m_job_policy, m_job_has_rule ? &m_job_rule : nullptr,
+            m_job_needles, now);
+        m_job_verdict = r.verdict;
+        m_job_error   = r.error;
+        m_job_ours    = r.ours;
+        m_job_page    = r.page;
+        m_job_ms      = r.ms;
 
         m_check_done.emit();
     });
@@ -253,54 +273,29 @@ void Shell::start_check(const core::Case& k) {
 // cannot depend on which of them produced it.
 void Shell::settle_case(std::size_t at, core::Status was, int recheck,
                         std::string& news, bool& kept) {
-    auto lg = log::get(log::Area::Cases);
     const std::string case_id = m_caseload[at].id;
+    core::Landing landed =
+        core::land_belief(m_caseload, case_id, was, today(), recheck);
+    for (core::Entry& e : landed.entries)
+        if (!record_entry(e)) kept = false;
+    report_landing(landed, case_id, news);
+}
 
-    const core::Promotion prom = core::promotion_for(m_caseload[at]);
-    if (prom == core::Promotion::Removed) {
-        m_caseload[at] = core::apply_promotion(m_caseload[at]);
-        news += m_caseload[at].provenance == core::Provenance::PagePasted
+// The words for it. What happened was decided in core/Landing.
+void Shell::report_landing(const core::Landing& landed, const std::string& case_id,
+                           std::string& news) {
+    if (landed.promotion == core::Promotion::Removed) {
+        const core::Case* k = core::caseload_find(m_caseload, case_id);
+        news += k && k->provenance == core::Provenance::PagePasted
                     ? "  Believed removed — in part or in whole on pages you "
                       "pasted, and marked that way."
                     : "  Believed removed — on our own fetch of the live page, "
                       "not on anyone's claim.";
-        // A second line, not an amended first one. The check that triggered
-        // this is already on the record and does not get rewritten to say it
-        // meant more than it said at the time.
-        core::Entry e = core::entry_changed(m_caseload[at], was,
-                                            m_caseload[at].status, today());
-        if (!record_entry(e)) kept = false;
-    } else if (prom == core::Promotion::Returned) {
-        // The event the whole app exists to catch. Two rows, never an edit:
-        // the old case ends at Relisted and a successor opens, and
-        // `caseload_record_return` does both halves in one call because a
-        // successor without a closed predecessor counts one listing twice.
-        std::string fresh_id;
-        if (core::caseload_record_return(m_caseload, case_id, today(),
-                                         recheck, &fresh_id)) {
-            news += "  It is back. The old case is closed as relisted and " +
-                   fresh_id + " has been opened in its place.";
-            if (lg) lg->warn("check: {} relisted, successor {}",
-                             case_id, fresh_id);
-
-            // The event this app exists to catch, and therefore the one entry
-            // in the file that most needs to be there. Two caseload rows, ONE
-            // journal line -- a relist is a single event about two cases, and
-            // `other_id` is what keeps it from being counted twice.
-            const core::Case* closed = core::caseload_find(m_caseload, case_id);
-            if (closed) {
-                core::Entry e = core::entry_changed(*closed, was,
-                                                    core::Status::Relisted,
-                                                    today(), fresh_id);
-                if (!record_entry(e)) kept = false;
-            }
-            // The successor's own history starts here, so its first line is
-            // not a check against a case the file has never seen opened.
-            if (const core::Case* fresh = core::caseload_find(m_caseload, fresh_id)) {
-                core::Entry o = core::entry_opened(*fresh, today());
-                if (!record_entry(o)) kept = false;
-            }
-        }
+    } else if (!landed.successor_id.empty()) {
+        news += "  It is back. The old case is closed as relisted and " +
+                landed.successor_id + " has been opened in its place.";
+        if (auto lg = log::get(log::Area::Cases))
+            lg->warn("check: {} relisted, successor {}", case_id, landed.successor_id);
     }
 }
 
@@ -336,53 +331,26 @@ void Shell::on_check_done() {
     // the schema's own default rather than a number invented here.
     const int recheck = b ? b->recheck_days : 45;
 
-    // The standing BEFORE anything below moves it. A transition needs both
-    // ends, and after `apply_promotion` has run there is only one left to read.
-    const core::Status was = m_caseload[at].status;
+    const std::string said =
+        !m_job_ours ? core::page_verdict_text(m_job_page)
+        : m_job_error == net::FetchError::Refused ? core::verdict_text(m_job_verdict)
+                                                  : net::fetch_error_text(m_job_error);
 
-    std::string said;
-    if (m_job_ours) {
-        // Not a check. `apply_egress_refusal` records Indeterminate/NoTunnel,
-        // leaves the failure streak alone -- our outage is not evidence about
-        // the listing -- and comes back tomorrow rather than in 45 days.
-        m_caseload[at] = core::apply_egress_refusal(m_caseload[at], today());
-        said = (m_job_error == net::FetchError::Refused)
-                   ? core::verdict_text(m_job_verdict)
-                   : net::fetch_error_text(m_job_error);
-    } else {
-        m_caseload[at] =
-            core::apply_page_verdict(m_caseload[at], m_job_page, today(), recheck);
-        said = core::page_verdict_text(m_job_page);
-    }
-
-    // ── Believing it, which is a separate act ────────────────────────────────
-    // `apply_*` above recorded what was SEEN. This is the judgment about what
-    // to believe, and it is `promotion_for`'s, made from what is now on the
-    // case rather than from what this check happened to see.
-    // ── The history, written before the belief ───────────────────────────────
-    // What the fetch SAW goes down first and separately from what the app
-    // decided it MEANS, because those are two acts and the journal's whole
-    // value is that it can show them as two. A reader six months from now
-    // should be able to see the two clean absences AND the promotion they
-    // caused, rather than a single row asserting a removal.
-    //
-    // `Declined` when nothing left this machine -- an egress refusal is our
-    // outage, not a look at the broker. `Checked` otherwise, even when the far
-    // end walled us: a wall is something the broker DID, and recording it as a
-    // non-event would lose the very run of refusals `journal_walled_since`
-    // exists to measure.
+    // What was seen, what is now believed, and the lines for the history all
+    // come from the core. `--run-due` lands its checks through the same call.
+    core::Landing landed = core::land_check(m_caseload, m_job_case_id, m_job_ours,
+                                            m_job_page, today(), recheck,
+                                            m_job_unattended);
     bool kept = true;
-    if (m_job_ours) {
-        core::Entry e = core::entry_declined(m_caseload[at],
-                                             m_caseload[at].reason, today());
-        kept = record_entry(e);
-    } else {
-        core::Entry e = core::entry_checked(m_caseload[at], today());
-        kept = record_entry(e);
-    }
+    for (core::Entry& e : landed.entries)
+        if (!record_entry(e)) kept = false;
+
+    // An hour. See the member.
+    if (m_job_ours && m_job_unattended)
+        m_unattended_not_before = now_monotonic_s() + 3600;
 
     std::string news;
-    settle_case(at, was, recheck, news, kept);
+    report_landing(landed, m_job_case_id, news);
 
     // The log gets an id, a named verdict and an outcome. No url, no page, no
     // address -- `egress_log_ref` and the *_name functions are the only things
@@ -447,7 +415,8 @@ void Shell::on_check_done() {
     // The result saved; only the record of it did not. Said out loud rather
     // than swallowed: an app whose entire pitch is that it keeps the history
     // nobody else keeps does not get to lose a line quietly.
-    m_check_state.set_text(who + ": " + said + news + history +
+    m_check_state.set_text(std::string(m_job_unattended ? "Rechecked by delr. " : "") +
+        who + ": " + said + news + history +
         (kept ? "" : "  (The history could not be written — see the log.)"));
 }
 

@@ -5327,6 +5327,44 @@ int run() {
             check(!mail_settings_validate(bad).empty(),
                   "a sign-in name that could carry a second field is refused");
 
+            MailSettings ic;
+            ic.address = "alias@icloud.com";
+            ic.server  = "smtp.mail.me.com";
+            ic.port    = 587;
+            const MailNext early = mail_next({}, ic, true);
+            const bool asks = !mail_sign_in_note(ic).empty() && !early.can_save &&
+                              early.text.find("sign in with") != std::string::npos;
+            check(asks, "an iCloud address cannot be saved with the sign-in left empty");
+            check(mail_next(ic, ic, false).can_test,
+                  "but one saved that way earlier still works");
+            ic.sign_in = ic.address;
+            check(mail_next({}, ic, true).can_save,
+                  "the same address twice is an answer");
+            ic.sign_in = "someone@gmail.com";
+            const bool warns = !mail_sign_in_note(ic).empty();
+            ic.sign_in = "someone@me.com";
+            check(warns && mail_sign_in_note(ic).empty() && mail_sign_in_note(s).empty(),
+                  "an Apple Account name elsewhere is pointed out");
+
+            MailSettings moved = s, bare = s;
+            moved.server = "mail.example.net";
+            bare.server.clear();
+            check(mail_next({}, {}, false).text.empty() &&
+                      mail_next(s, s, false).text.empty() && mail_next(s, s, false).can_test,
+                  "nothing to explain before anything is typed, or once it is saved");
+            check(mail_next({}, s, false).text.find("app password") != std::string::npos &&
+                      !mail_next({}, s, false).can_save && mail_next({}, s, true).can_save &&
+                      mail_next(s, moved, false).can_save && !mail_next(s, moved, false).can_test,
+                  "the step before a test is named");
+            check(mail_next({}, bare, true).text.find("SMTP") != std::string::npos,
+                  "a missing server says where to find it");
+            check(mail_next(s, a, false).text.find("password again") != std::string::npos &&
+                      !mail_next(s, a, false).can_save && mail_next(s, a, true).can_save,
+                  "a changed sign-in says it needs the password again");
+            check(mail_password_help("a@icloud.com").find("account.apple.com") != std::string::npos &&
+                      mail_password_help("a@gmail.com").find("google.com") != std::string::npos,
+                  "the password steps are the ones for this provider");
+
             const std::string f = tmp_path("delr_mail2.json");
             std::filesystem::remove(f);
             check(mail_settings_save(f, a) && mail_settings_load(f).sign_in == secret &&

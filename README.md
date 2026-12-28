@@ -192,7 +192,7 @@ Stub. What exists and is exercised:
 | The check, wired to a button: preflight, fetch, read the page, record it | `src/Shell_work.cpp` | compiles; **unverified visually** |
 | The maintenance queue -- listings fetched and not readable | `src/Shell_handlers.cpp` | compiles; **unverified visually** |
 | Follows the desktop light/dark preference | `include/Appearance.hpp`, `src/Appearance.cpp` | working |
-| Core checks (`delr --selftest`) | `src/selftest.cpp` | 1352 pass / 0 fail, run on demand |
+| Core checks (`delr --selftest`) | `src/selftest.cpp` | 1361 pass / 0 fail, run on demand |
 | What delr may do on its own, with an end date | `include/core/Allowance.hpp`, `src/core/Allowance.cpp` | exercised |
 | Email from delr's own mailbox, and follow-ups when a deadline is missed | `src/core/Mail.cpp`, `src/net/Mail.cpp`, `src/MailDialog.cpp` | exercised, against a local mail server |
 | One due recheck with no window (`delr --run-due`) | `src/rundue.cpp`, `src/core/Landing.cpp` | exercised, against a local stand-in for a broker |

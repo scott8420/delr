@@ -48,9 +48,9 @@ const char* mail_error_text(MailError e) {
             return "Your mail server could not be trusted or did not offer "
                    "encryption, so nothing was sent.";
         case MailError::Login:
-            return "Your mail provider turned the password down, so nothing was "
-                   "sent. Most need an app password, not your normal one. An alias "
-                   "also needs the main address it belongs to, under “Sign-in”.";
+            return "Your mail provider turned the sign-in down, so nothing was "
+                   "sent. Check the sign-in address under “Mailbox…”, and use an "
+                   "app password, not your normal one.";
         case MailError::Rejected:
             return "Your mail provider would not take the message, so it was not "
                    "sent. It may not allow this sender address.";

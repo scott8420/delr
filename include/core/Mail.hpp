@@ -66,6 +66,23 @@ std::vector<std::string> mail_settings_validate(const MailSettings& s);
 // lists, so it is not separate; or the provider is reported to refuse passwords.
 std::vector<std::string> mail_settings_notes(const MailSettings& s, const Profile& p);
 
+// How to get an app password from the provider of this address, in steps a
+// person who has never made one can follow.
+std::string mail_password_help(const std::string& address);
+
+// Worth saying under the sign-in box, or empty.
+std::string mail_sign_in_note(const MailSettings& s);
+
+// What the boxes as they stand allow, and the one thing to do next. `text` is
+// empty when nothing has been typed, or when all is saved and can be tested.
+// `typed` is whether a password is in the box.
+struct MailNext {
+    std::string text;
+    bool can_save = false;
+    bool can_test = false;
+};
+MailNext mail_next(const MailSettings& saved, const MailSettings& shown, bool typed);
+
 MailSettings mail_settings_load(const std::string& file, std::string* error = nullptr);
 bool         mail_settings_save(const std::string& file, const MailSettings& s);
 

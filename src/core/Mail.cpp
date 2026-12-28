@@ -110,6 +110,11 @@ std::string display_name(const std::string& name) {
     return q + "\"";
 }
 
+bool icloud(const std::string& address) {
+    const std::string d = domain_of(address);
+    return d == "icloud.com" || d == "me.com" || d == "mac.com";
+}
+
 }  // namespace
 
 MailServer mail_server_guess(const std::string& address) {
@@ -118,14 +123,14 @@ MailServer mail_server_guess(const std::string& address) {
     if (d == "fastmail.com" || d == "fastmail.fm") return {"smtp.fastmail.com", 465};
     if (d == "yahoo.com")                          return {"smtp.mail.yahoo.com", 465};
     // support.apple.com/en-us/102525: 587 only.
-    if (d == "icloud.com" || d == "me.com" || d == "mac.com")
+    if (icloud(address))
         return {"smtp.mail.me.com", 587};
     return {};
 }
 
 std::vector<std::string> mail_settings_validate(const MailSettings& s) {
     std::vector<std::string> out;
-    if (!address_ok(s.address)) out.push_back("The mailbox address is not an email address.");
+    if (!address_ok(s.address)) out.push_back("The address companies see is not a complete email address yet.");
     if (!host_ok(s.server))     out.push_back("The outgoing mail server is not a server name.");
     // Some providers sign in with a name that is not an address. It is sent as
     // one field of a longer value, so no spaces or control characters.
@@ -153,6 +158,73 @@ std::vector<std::string> mail_settings_notes(const MailSettings& s, const Profil
         out.push_back("Outlook.com reportedly no longer accepts passwords from "
                       "apps like delr, so this may not work.");
     return out;
+}
+
+std::string mail_password_help(const std::string& address) {
+    const std::string kept = " It is kept in your desktop's keyring, never in "
+                             "delr's files.";
+    if (icloud(address))
+        return "Not your normal password. Sign in at account.apple.com, open "
+               "Sign-In and Security, then App-Specific Passwords, and make one "
+               "for delr." + kept;
+    if (mail_server_guess(address).host == "smtp.gmail.com")
+        return "Not your normal password. Turn on 2-Step Verification for the "
+               "Google account, then make one for delr at "
+               "myaccount.google.com/apppasswords." + kept;
+    return "Not your normal password. It is a separate one your email provider "
+           "makes for one program, usually in its security settings." + kept;
+}
+
+std::string mail_sign_in_note(const MailSettings& s) {
+    if (!icloud(s.address)) return {};
+    if (s.sign_in.empty())
+        return "An iCloud alias cannot sign in. Enter your main iCloud Mail "
+               "address. If that is the address above, enter it again.";
+    // The Apple Account name is often an address elsewhere, and Apple's mail
+    // server does not ask for that one: support.apple.com/en-us/102525.
+    if (!icloud(s.sign_in))
+        return "Apple asks for your iCloud Mail address here, ending in "
+               "@icloud.com, @me.com or @mac.com. That can be different from the "
+               "email you use for your Apple Account.";
+    return {};
+}
+
+MailNext mail_next(const MailSettings& saved, const MailSettings& shown, bool typed) {
+    MailNext n;
+    if (shown.address.empty()) return n;
+    const bool have = mail_settings_validate(saved).empty();
+    // First, so a mailbox saved before a rule below existed keeps working.
+    if (have && !typed && shown.address == saved.address &&
+        shown.sign_in == saved.sign_in && shown.server == saved.server &&
+        shown.port == saved.port) {
+        n.can_test = true;
+        return n;
+    }
+    if (address_ok(shown.address) && shown.server.empty()) {
+        n.text = "Enter your email provider's outgoing mail server. Its help pages "
+                 "list it, often under “SMTP”.";
+        return n;
+    }
+    const auto wrong = mail_settings_validate(shown);
+    if (!wrong.empty()) {
+        n.text = wrong.front();
+        return n;
+    }
+    if (icloud(shown.address) && shown.sign_in.empty()) {
+        n.text = "Next: enter the address you sign in with.";
+        return n;
+    }
+    if (!typed && !have) {
+        n.text = "Next: enter the app password.";
+        return n;
+    }
+    if (!typed && shown.login() != saved.login()) {
+        n.text = "The sign-in address changed, so enter the app password again.";
+        return n;
+    }
+    n.text     = "Next: press Save. Then you can send yourself a test.";
+    n.can_save = true;
+    return n;
 }
 
 MailSettings mail_settings_load(const std::string& file, std::string* error) {

@@ -18,8 +18,10 @@ MailDialog::MailDialog()
       m_server_label("mail.server.label"),
       m_port_label("mail.port.label"),
       m_sign_in_label("mail.sign_in.label"),
+      m_sign_in_note("mail.sign_in.note"),
       m_password_label("mail.password.label"),
       m_keep("mail.keep"),
+      m_next("mail.next"),
       m_notes("mail.notes"),
       m_result("mail.result"),
       m_address("mail.address"),
@@ -46,28 +48,20 @@ void MailDialog::build() {
     m_root.set_margin(16);
 
     for (auto* l : {&m_prompt, &m_address_label, &m_server_label, &m_port_label,
-                    &m_sign_in_label, &m_password_label, &m_keep}) {
+                    &m_sign_in_label, &m_sign_in_note, &m_password_label, &m_keep, &m_next}) {
         l->set_wrap(true);
         l->set_xalign(0.0f);
     }
     m_prompt.set_text(
-        "Use an address made only for this, such as a free mailbox or an iCloud "
-        "alias. Every company delr writes to will see it, and their replies "
-        "arrive there.");
-    m_address_label.set_text("Address");
+        "delr sends your removal requests from this email address. Use one made "
+        "only for this, such as a free mailbox or an iCloud alias.");
+    m_address_label.set_text("Which address should companies see?");
     m_server_label.set_text("Outgoing server");
     m_port_label.set_text("Port");
-    m_sign_in_label.set_text("Sign-in, only if the address above is an alias");
-    m_sign_in.set_placeholder_text("The main address of the account. Companies are not told it");
+    m_sign_in_label.set_text("Which address do you sign in to this email with?");
+    
     m_password_label.set_text("App password");
     m_keep.add_css_class("dim-label");
-    m_keep.set_text(
-        "An app password is a separate password your provider makes for one "
-        "program. For iCloud, create one at account.apple.com under Sign-In and "
-        "Security. For Gmail, turn on 2-Step Verification, then use "
-        "myaccount.google.com/apppasswords. It is kept in your desktop's "
-        "keyring, never in delr's files.");
-
     m_address.set_input_purpose(Gtk::InputPurpose::EMAIL);
     m_sign_in.set_input_purpose(Gtk::InputPurpose::EMAIL);
     m_server.set_hexpand(true);
@@ -89,15 +83,17 @@ void MailDialog::build() {
     m_root.append(m_prompt);
     m_root.append(m_address_label);
     m_root.append(m_address);
-    m_root.append(m_server_label);
-    m_root.append(m_server_row);
     m_root.append(m_sign_in_label);
     m_root.append(m_sign_in);
+    m_root.append(m_sign_in_note);
     m_root.append(m_password_label);
     m_root.append(m_password);
     m_root.append(m_keep);
+    m_root.append(m_server_label);
+    m_root.append(m_server_row);
     m_root.append(m_notes);
     m_root.append(m_result);
+    m_root.append(m_next);
     m_root.append(m_buttons);
     set_child(m_root);
 }
@@ -129,13 +125,13 @@ void MailDialog::bind() {
             m_server.set_text(g.host);
             m_port.set_text(std::to_string(g.port));
         }
-        refresh();
+        edited();
     });
-    m_sign_in.signal_changed().connect(sigc::mem_fun(*this, &MailDialog::refresh));
-    m_server.signal_changed().connect(sigc::mem_fun(*this, &MailDialog::refresh));
-    m_port.signal_changed().connect(sigc::mem_fun(*this, &MailDialog::refresh));
+    m_sign_in.signal_changed().connect(sigc::mem_fun(*this, &MailDialog::edited));
+    m_server.signal_changed().connect(sigc::mem_fun(*this, &MailDialog::edited));
+    m_port.signal_changed().connect(sigc::mem_fun(*this, &MailDialog::edited));
     m_password.property_text().signal_changed().connect(
-        sigc::mem_fun(*this, &MailDialog::refresh));
+        sigc::mem_fun(*this, &MailDialog::edited));
     signal_hide().connect([this] {
         m_password.set_text("");
         m_sign_in.set_text("");
@@ -180,17 +176,34 @@ core::MailSettings MailDialog::read() const {
     return s;
 }
 
+void MailDialog::edited() {
+    if (keyring::available()) m_result.set_text("");
+    refresh();
+}
+
 void MailDialog::refresh() {
     const core::MailSettings s = read();
-    const bool saved = core::mail_settings_validate(m_now).empty();
-    const bool same  = saved && s.address == m_now.address &&
-                       s.sign_in == m_now.sign_in &&
-                       s.server == m_now.server && s.port == m_now.port;
-    const bool stored = saved && s.login() == m_now.login();
     const bool typed = !m_password.get_text().empty();
+    const bool saved = core::mail_settings_validate(m_now).empty();
 
     m_password.property_placeholder_text() =
-        stored ? "Stored. Type to replace it" : "";
+        saved && s.login() == m_now.login() ? "Stored. Type to replace it" : "";
+    m_keep.set_text(core::mail_password_help(s.address));
+
+    const std::string hint = core::mail_sign_in_note(s);
+    m_sign_in_note.set_text(
+        !hint.empty() ? hint
+        : s.sign_in.empty()
+            ? "Only your email provider sees this one, never the companies. Leave "
+              "it empty if it is the address above."
+            : "Only your email provider sees this one, never the companies.");
+
+    // Out of sight while they are the ones delr filled in.
+    const core::MailServer known = core::mail_server_guess(s.address);
+    const bool ask = !s.address.empty() &&
+                     (known.host.empty() || known.host != s.server || known.port != s.port);
+    m_server_label.set_visible(ask);
+    m_server_row.set_visible(ask);
 
     std::string notes;
     if (!s.address.empty())
@@ -199,11 +212,12 @@ void MailDialog::refresh() {
     m_notes.set_text(notes);
     m_notes.set_visible(!notes.empty());
 
-    // A new sign-in needs its own password; the stored one is another account's.
-    m_save.set_sensitive(keyring::available() &&
-                         core::mail_settings_validate(s).empty() &&
-                         (typed || (stored && !same)));
-    m_test.set_sensitive(same && !typed);
+    const core::MailNext next = core::mail_next(m_now, s, typed);
+    m_next.set_text(keyring::available() ? next.text : "");
+    m_next.set_visible(!m_next.get_text().empty());
+    m_result.set_visible(!m_result.get_text().empty());
+    m_save.set_sensitive(keyring::available() && next.can_save);
+    m_test.set_sensitive(next.can_test);
     m_remove.set_sensitive(saved);
 }
 

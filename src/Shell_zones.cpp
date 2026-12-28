@@ -447,7 +447,9 @@ void Shell::build_profile_page() {
     m_profile_residency_caption.set_xalign(0.0f);
     m_profile_residency_caption.set_wrap(true);
     m_profile_residency_caption.set_margin_top(8);
-    m_profile_residency.set_placeholder_text("TN");
+    // Says the box is empty rather than showing an example: a greyed-out state
+    // is easily taken for a saved one.
+    m_profile_residency.set_placeholder_text("not set");
     m_profile_residency.set_max_width_chars(8);
     m_profile_residency.set_hexpand(false);
     m_profile_residency.set_halign(Gtk::Align::START);

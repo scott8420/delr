@@ -8,7 +8,8 @@
     "replaces_email is the address as filed. When an import brings a different one,",
     "the company has refiled and the entry stops applying until somebody re-reads it.",
     "",
-    "basis 'company' means the company's own page was read on the reviewed date.",
+    "basis 'company' means the company's own page was read on the reviewed date, or",
+    "that it said so itself in a reply; source says which.",
     "'reported' means it was not, and source says who was believed instead.",
     "",
     "method 'closed' means there is nobody left to ask: the company says it has",
@@ -94,6 +95,28 @@
       "source": "https://www.explorium.ai/privacy/",
       "reviewed": "2026-12-28",
       "why": "Its privacy page says it ceases operations as of 31 December 2026, has deleted the data in its systems, and can no longer be sent deletion or opt-out requests."
+    },
+    {
+      "broker_id": "familytreenow",
+      "replaces_email": "privacy@familytreenow.com",
+      "method": "web",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.familytreenow.com/optout",
+      "basis": "company",
+      "source": "Its automatic reply to a request sent to the filed address, received 2026-12-27",
+      "reviewed": "2026-12-27",
+      "why": "It answers that it does not process privacy requests received by email, and gives this form for opt-outs. For deletion under a state privacy law it gives https://www.familytreenow.com/privacy-rights instead."
+    },
+    {
+      "broker_id": "truepeoplesearch",
+      "replaces_email": "privacy@truepeoplesearch.com",
+      "method": "web",
+      "opt_out_email": "",
+      "opt_out_url": "https://www.truepeoplesearch.com/removal",
+      "basis": "reported",
+      "source": "https://joindeleteme.com/blog/how-to-remove-yourself-from-true-people-search/",
+      "reviewed": "2026-12-28",
+      "why": "Its 2026 California registration takes opt-outs by the Do Not Sell link in its footer or on (888) 838-4803, and offers no email. The form's address is third-party: its own site could not be opened from here."
     }
   ]
 }
